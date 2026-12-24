@@ -144,7 +144,12 @@ async def main():
                     const library={factory:{auto:{},professional:{}},saved:{auto:{},professional:{}}};
                     // The setter is what makes the card follow a mode that was changed elsewhere.
                     card.hass={states,user:{is_admin:admin},
-                        callService:async(domain,service,data)=>{calls.push({service,...data});},
+                        callService:async(domain,service,data)=>{
+                            calls.push({service,...data});
+                            // A light that takes what was sent: Home Assistant then reports it.
+                            if(window.applies&&service==='set_channels')
+                                light(ids.map((_,i)=>data['channel_'+(i+1)]??levels[i]),mode,admin,stored);
+                        },
                         callWS:async message=>{
                             calls.push(message);
                             if(message.type==='fluvalble/save_schedule')throw Error(refusal);
@@ -153,6 +158,10 @@ async def main():
                 };
                 window.sent=()=>calls.filter(call=>call.service==='set_channels')
                     .map(call=>ids.map((_,i)=>call['channel_'+(i+1)]));
+                // The light switched on or off with its levels kept.
+                window.power=state=>{
+                    card.hass={...card._hass,states:{...card._hass.states,'light.l':{state,attributes:{}}}};
+                };
             }""")
             ring, chart = page.locator(".page .ring"), page.locator(".chart")
 
@@ -166,16 +175,35 @@ async def main():
                 await page.wait_for_function("!card.busy")
                 return await page.evaluate("sent()")
 
+            async def refused():
+                await page.wait_for_function("card.message==='Light is turned off. Please turn it on first.'")
+                assert await page.evaluate("sent().length") == 0
+                await page.evaluate("card.tell('')")
+
+            async def prompt(level):
+                await page.locator(".page [data-key=percent]").click()
+                await page.locator("dialog [data-key=number]").fill(str(level))
+                await page.locator("dialog").get_by_role("button", name="OK", exact=True).click()
+
             # With no channel selected the dial keeps the mix.
             await show(ring, [0, 0, 0, 100, 4])
             await ring.press("ArrowDown")
             assert await sent() == [[0, 0, 0, 99, 4]]
+            # A light that was then switched off with those levels kept is not turned up by the dial.
+            await show(ring, [0, 0, 0, 99, 4])
+            await page.evaluate("power('off')")
+            await ring.press("ArrowUp")
+            await refused()
             # Turned all the way down and up again, the mix is the one from before, also after Reload.
             await show(ring, [100, 50, 30, 5, 4])
             await ring.press("Home")
             assert await sent() == [[0] * 5]
             await show(ring, [0] * 5)
             assert await page.evaluate("card.load()")
+            await ring.press("End")
+            assert await sent() == [[100, 50, 30, 5, 4]]
+            # ...and once more when the light answered and yet stayed dark.
+            await show(ring, [0] * 5)
             await ring.press("End")
             assert await sent() == [[100, 50, 30, 5, 4]]
             # A send the light refused leaves the mix alone: the next turn of the dial uses it again.
@@ -232,6 +260,58 @@ async def main():
             await ring.press("End")
             assert await sent() == [[100, 0, 0, 0, 0]]
             assert await page.evaluate("card.channel") is None
+            # A mix the light has confirmed leaves no older one behind: the dial does not light a light that something
+            # else changed and then switched off.
+            await page.evaluate("() => { applies=true; }")
+            await show(ring, [100, 50, 30, 5, 4])
+            await ring.press("Home")
+            assert await sent() == [[0] * 5]
+            await ring.press("End")
+            assert await sent(2) == [[0] * 5, [100, 50, 30, 5, 4]]
+            await page.evaluate("() => { applies=false; }")
+            await show(ring, [0, 0, 100, 0, 0])
+            await show(ring, [0] * 5)
+            await ring.press("End")
+            await refused()
+            # Nor one whose channels Home Assistant does not report.
+            await show(ring, [None] * 5)
+            await page.evaluate("power('on')")
+            await ring.press("PageUp")
+            assert await sent() == [[10] * 5]
+            await show(ring, [None] * 5)
+            await ring.press("End")
+            await refused()
+            # A channel that is not reported stays out of what the dial sends.
+            await show(ring, [100, None, 30, 5, 4])
+            await ring.press("ArrowDown")
+            assert await sent() == [[99, None, 30, 5, 4]]
+            # Each light has its own mix: the mix of another light does not unlock this one's dial.
+            await show(ring, [100, 50, 30, 5, 4])
+            await ring.press("Home")
+            assert await sent() == [[0] * 5]
+            await show(ring, [0] * 5)
+            await page.evaluate("() => { window.config=card.config; card.setConfig({...config,entry_id:'other'}); }")
+            await page.wait_for_function("!card.busy")
+            await ring.press("End")
+            await refused()
+            await page.evaluate("() => { card.setConfig(config); }")
+            await page.wait_for_function("!card.busy")
+            await ring.press("End")
+            assert await sent() == [[100, 50, 30, 5, 4]]
+            # The percent prompt keeps the mix as the dial does, and sends nothing when the number stays the same.
+            await show(ring, [80, 40, 20, 10, 0])
+            await prompt(0)
+            assert await sent() == [[0] * 5]
+            await show(ring, [0] * 5)
+            await prompt(50)
+            assert await sent() == [[50, 25, 13, 6, 0]]
+            await show(ring, [50, 25, 13, 6, 0])
+            await page.locator(".page .dots button").nth(0).click()
+            await prompt(50)
+            await page.locator(".page .dots button").nth(0).click()
+            await ring.press("End")
+            assert await sent() == [[100, 50, 25, 13, 0]]
+            assert await page.evaluate("card.channel") is None
             # A fast drag is followed.
             await show(ring, [10] * 5)
             box = await ring.bounding_box()
@@ -246,6 +326,14 @@ async def main():
                 await page.mouse.move(*at(level))
             await page.mouse.up()
             assert await sent() == [[75] * 5]
+            # Down to 0 and up again in one turn keeps the mix as well.
+            await show(ring, [100, 50, 30, 5, 4])
+            await page.mouse.move(*at(100))
+            await page.mouse.down()
+            for level in (75, 50, 25, 0, 10):
+                await page.mouse.move(*at(level))
+            await page.mouse.up()
+            assert await sent() == [[10, 5, 3, 1, 0]]
             # A jump through the gap at the bottom is not a turn of the dial.
             await show(ring, [40] * 5)
             await page.mouse.move(*at(40))
@@ -274,8 +362,14 @@ async def main():
             # A light that something else switched off is not turned up by the dial.
             await show(ring, [0] * 5)
             await ring.press("End")
-            await page.wait_for_function("card.message==='Light is turned off. Please turn it on first.'")
-            assert await page.evaluate("sent().length") == 0
+            await refused()
+            # An error stays when the mode then changes elsewhere.
+            await show(ring, [10] * 5)
+            await page.evaluate("() => { card._hass.callService=async()=>{throw Error('No answer');}; }")
+            await page.locator(".page button.power").click()
+            await page.wait_for_function("card.message==='No answer'")
+            await show(chart, [10] * 5, "automatic")
+            assert await page.evaluate("[card.failed,card.message]") == [True, "No answer"]
             # A press shows at once, before the light has answered: the tab changes, and goes back when the light refuses,
             # also when Home Assistant cannot tell the mode.
             await show(ring, [10] * 5)
@@ -316,6 +410,14 @@ async def main():
             await page.wait_for_function("!card.busy")
             stayed = await page.evaluate("[card.mode,card.failed,card.message]")
             assert stayed == ["manual", True, "The light stayed in Manual mode. Try again."], stayed
+            # ...and a read that then fails says that, and nothing more.
+            await page.evaluate("""() => {
+                card.hass={...card._hass,callWS:async()=>{throw Error('Read failed');},
+                    states:{...card._hass.states,'select.m':{state:'professional',attributes:{}}}};
+            }""")
+            await page.wait_for_timeout(100)
+            await page.wait_for_function("!card.busy")
+            assert await page.evaluate("[card.failed,card.message]") == [True, "Read failed"]
             # ...and takes that back when a second read finds the light in the mode that was asked for.
             await show(ring, [10] * 5)
             await page.evaluate("""() => {
@@ -391,6 +493,12 @@ async def main():
             await page.locator("dialog .ring").press("ArrowUp")
             await page.keyboard.press("Escape")
             assert await page.evaluate("[card.dialogs.length,card.adjusting]") == [0, None]
+            # A mode changed elsewhere closes an open dialog, and the card says why.
+            await page.get_by_role("button", name="Day light", exact=False).click()
+            await show(ring, [10] * 5)
+            await page.wait_for_function("card.message==='The light is now in Manual mode.'")
+            assert await page.evaluate("card.dialogs.length") == 0
+            await show(chart, [10] * 5, "automatic")
             # A write the light did not confirm: the card reads the light again and shows what it has.
             unconfirmed = await page.evaluate("""async () => {
                 const changed={...auto,sleep:{hour:22,minute:0}};
@@ -487,6 +595,13 @@ async def main():
             await page.evaluate("tap({entityId:'light.l'})")
             await page.wait_for_timeout(100)
             assert await popup.count() == 1
+            # ...and one right after it was closed opens it again.
+            await page.evaluate(
+                "() => { document.querySelector('dialog').close(); tap({entityId:'light.l',view:'info'}); }"
+            )
+            await page.wait_for_function("document.querySelectorAll('dialog[open]>fluval-schedule-colours').length===1")
+            await page.wait_for_timeout(100)
+            assert await popup.count() == 1
             await page.get_by_role("button", name="Standard view").click()
             await page.wait_for_function("!document.querySelector('dialog')")
             assert await page.evaluate("passed.at(-1)") == {
@@ -529,7 +644,11 @@ async def main():
             ):
                 pressed = await page.evaluate(
                     """async ([type,rest]) => {
-                        fresh();window.dispatchEvent(new Event(type));window.dispatchEvent(new Event(type));
+                        // Something on the page that keeps the event to itself does not hide the press.
+                        const el=document.body.appendChild(document.createElement('i'));
+                        el.addEventListener(type,event=>event.stopPropagation());
+                        fresh();el.dispatchEvent(new Event(type,{bubbles:true}));el.dispatchEvent(new Event(type,{bubbles:true}));
+                        el.remove();
                         const answer=await document.querySelector('home-assistant').hass.callService('button','press',...rest);
                         return [answer,asks,presses.length,presses[0].length,presses[0].slice(2).every((item,i)=>item===rest[i])];
                     }""",

@@ -399,7 +399,7 @@ class FluvalScheduleColours extends HTMLElement {
     const ticks=`stroke-width="10" stroke-dasharray="${degree} ${3*degree}"`;
     const svg=drawing(ring,size,height,`<path class="track" ${ticks} d="${arc(radius,269)}"/><path class="fill" ${ticks}/><path class="track" stroke-width="25" d="${arc(radius-25,270)}"/><path class="fill" stroke-width="25"/><g><circle class="knob" r="15"/><circle class="core" r="10.8"/></g>`);
     const [,litTicks,,filled]=svg.querySelectorAll('path'),thumb=svg.querySelector('g');
-    const percent=this.button(box,'',()=>allowed()&&this.askPercent(value(),level=>{set(level);done();}),'percent','percent'),number=element(percent,'b'),target=element(percent,'span');
+    const percent=this.button(box,'',()=>allowed()&&this.askPercent(value(),level=>{set(level);if(!same(base,levels))done();}),'percent','percent'),number=element(percent,'b'),target=element(percent,'span');
     const dots=element(parent,'div','dots');dots.setAttribute('role','group');dots.setAttribute('aria-label','Channels');
     const buttons=names.map((name,i)=>{const el=colour(this.button(dots,'',()=>{channel=channel===i?null:i;onselect(channel);update();},'dot','channel-'+(i+1)),name);element(el,'i');return el;});
     const value=()=>channel===null?Math.max(...levels.map(level=>level??0)):levels[channel]??0;
@@ -416,8 +416,10 @@ class FluvalScheduleColours extends HTMLElement {
       update();
     };
     // A single channel turned to 0 can switch the light off as well; the last lit mix stays for the whole dial.
-    const done=()=>{
-      Object.assign(mix,{last:{sent:base,from:memory(base)},sent:[...levels],from:kept||(levels.some(Boolean)?[...levels]:memory(base))});onchange();
+    // Once the light shows what was sent, the older record is of no use, and it must not fit a light that something else changed later.
+    const done=async()=>{
+      Object.assign(mix,{last:{sent:base,from:memory(base)},sent:[...levels],from:kept||(levels.some(Boolean)?[...levels]:memory(base))});
+      if(await onchange()&&same(this.levels(),mix.sent))delete mix.last;
     };
     const update=()=>{
       const level=value(),known=channel===null?levels.some(item=>item!==null):levels[channel]!==null,name=channel===null?'All channels':names[channel];
@@ -728,7 +730,7 @@ class FluvalScheduleColours extends HTMLElement {
   empty(text){element(this.body,'p','empty',text);}
   renderManual(){
     const {light,presets}=this.entities,state=this.state(light),levels=[...this.levels()];
-    const dial=this.mixer(this.body,{size:295,height:284,levels,channel:this.channel,allowed:()=>(!levels.some(Boolean)&&[this.mix,this.mix.last].some(item=>same(levels,item?.sent)))||this.isOn(),mix:this.mix,onselect:channel=>{this.channel=channel;},onchange:()=>this.setLevels(levels)});
+    const dial=this.mixer(this.body,{size:295,height:284,levels,channel:this.channel,allowed:()=>(!levels.some(Boolean)&&levels.includes(0)&&[this.mix,this.mix.last].some(item=>same(levels,item?.sent)))||this.isOn(),mix:this.mix,onselect:channel=>{this.channel=channel;},onchange:()=>this.setLevels(levels)});
     const on=state?.state==='on',power=this.iconButton(dial,'power','Light',()=>this.run(()=>this.call('light',on?'turn_off':'turn_on',{entity_id:light})),'power',30);
     power.setAttribute('aria-pressed',String(on));power.title=on?'Turn the light off':'Turn the light on';power.disabled=!state||state.state==='unavailable';
     if(presets.some(Boolean)){
