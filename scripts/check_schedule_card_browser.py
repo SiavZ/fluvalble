@@ -455,6 +455,22 @@ async def main():
                 return [during,row().join(),card.message];
             }""")
             assert pressed == ["false,true,false,false", "false,false,false,false", "No answer"], pressed
+            # So do the power button and a weather effect, also the running effect, which a press ends.
+            await show(ring, [10] * 5)
+            pressed = await page.evaluate("""async () => {
+                let refuse;card._hass.callService=()=>new Promise((_,reject)=>{refuse=reject;});
+                card.fixture.effect_options=['Rain','Storm'];
+                card._hass.states['light.l'].attributes={effect_list:['Rain','Storm'],effect:'Rain'};card.render();
+                const keys=['.power','[aria-label=Rain]','[aria-label=Storm]'],find=key=>card.shadowRoot.querySelector('.page '+key);
+                const marks=()=>keys.map(key=>find(key).getAttribute('aria-pressed')).join(),seen=[marks()];
+                for(const key of ['.power','[aria-label=Storm]','[aria-label=Rain]']){
+                    find(key).click();const during=marks();
+                    refuse(Error('No answer'));await new Promise(done=>setTimeout(done));seen.push([during,marks(),card.message]);
+                }
+                return seen;
+            }""")
+            before, during = "true,true,false", ["false,true,false", "true,false,true", "true,false,false"]
+            assert pressed == [before, *[[seen, before, "No answer"] for seen in during]], pressed
             # The buttons dim only when the light takes longer than a second to answer, with reduced motion too,
             # and a redraw late in the wait does not light them again.
             await show(ring, [10] * 5)

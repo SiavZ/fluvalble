@@ -118,7 +118,7 @@ When Home Assistant detects a Fluval light advertising over BLE, it will show a 
 1. Go to **Settings** → **Devices & services** → **Add integration**.
 2. Search for **Fluval Aquarium LED** (or **Fluval BLE**).
 3. **Select your light** from the dropdown. The list contains advertisements whose product ID is present in FluvalConnect's light catalogue. Ensure the light is **on** and in range before adding.
-   - If your light appears: choose it and submit. The integration creates one device with a primary light entity, exact channel sliders, mode select, identify and clock-sync buttons, connection status, and diagnostic sensors.
+   - If your light appears: choose it and submit. The integration creates one device with a primary light entity, exact channel sliders, mode select, identify, clock-sync and App buttons, connection status, and diagnostic sensors.
    - If it's not in the list: choose **"My device isn't in the list — enter MAC address manually"**, then enter the MAC (e.g. `AA:BB:CC:DD:EE:FF`). You can find the MAC in your phone's Bluetooth settings or the Fluval app.
 4. After setup, the light and supporting entities appear when Home Assistant receives the fixture's next advertisement. If they do not, see [Troubleshooting](#troubleshooting) below.
 
@@ -251,12 +251,17 @@ light with history and settings. This relies on parts of the frontend that Home
 Assistant does not document; if a later version changes them, the standard popup
 opens as before and a press of the App button does nothing. The App button sends
 nothing to the light: a press opens the screen only in the browser or app where
-it was made, so pressing it from an automation does nothing.
+it was made, so pressing it from an automation does nothing. After an update of
+the integration, reload the page or close and reopen the app; until then the App
+button does nothing.
 
-A press shows at once: the tab changes and a preset lights up before the light
-has answered, and the card puts it back and says why when the light refuses.
-The other controls stay locked until the answer is there, which takes about half
-a second over Bluetooth, and dim only when it takes longer than a second.
+A press shows at once: a tab, a preset, the power button or a weather effect
+changes before the light has answered, and the card puts it back and says why
+when the light refuses. The other controls stay locked until the answer is
+there. Over Bluetooth that usually takes between a quarter of a second and a
+little over a second; saving a schedule takes longer. The buttons on the card
+itself dim only when the answer takes longer than a second. In a dialog that is
+saving, and while a preview runs, they dim at once.
 
 The three tabs are the light's modes. The card shows the mode the light is in, and
 **pressing a tab changes the mode of the light**.
@@ -405,6 +410,7 @@ After setup you'll see one device with entities like:
 | **Select** | Mode | Manual / Automatic / Professional. |
 | **Scenes** | Manual preset P1–P4 | Recalls one saved manual preset (kept in the lamp on first-generation lights, in Home Assistant on newer ones). |
 | **Button** | Identify | Runs the fixture's native FluvalConnect Find command so the physical light identifies itself. |
+| **Button** | App | Opens the light's screen in the browser or app where it is pressed. Sends nothing to the light. |
 | **Binary sensor** | Reachable | Home Assistant still hears the fixture on a connectable Bluetooth route, or an active GATT session exists. |
 | **Sensors** | Signal strength / Source / Last seen | Bluetooth diagnostics. Last seen is the latest advertisement timestamp observed by Home Assistant; Source shows the active route's friendly name. |
 | **Button** | Sync Clock | Synchronizes the fixture's real-time clock with Home Assistant. The clock is also synced on each connection, and again on a live connection after a summer/winter time change. |

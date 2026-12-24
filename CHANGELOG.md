@@ -35,9 +35,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   popup; **Standard view** in it opens the standard popup.
 - Each light has an **App** button among its controls that opens that screen as well,
   so it can be reached from the view of a room.
-- The card shows a press at once: a tab changes and a preset lights up before the
-  light has answered, and the buttons dim only when the answer takes longer than a
-  second.
+- The card shows a press at once: a tab, a preset, the power button or a weather
+  effect changes before the light has answered, and the buttons on the card dim only
+  when the answer takes longer than a second.
 
 ### Fixed
 

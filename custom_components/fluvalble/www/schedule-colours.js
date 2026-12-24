@@ -269,7 +269,7 @@ class FluvalScheduleColours extends HTMLElement {
       if(generation!==this.loadGeneration)return false;
       message=apply(result);
     }catch(error){if(generation!==this.loadGeneration)return false;failed=true;message=error.message||String(error);}
-    Object.assign(this,{busy:'',sent:null,message:message||'',failed});this.render();
+    Object.assign(this,{busy:'',sent:null,pressed:null,message:message||'',failed});this.render();
     // The button was disabled meanwhile, which drops the focus; the message takes it when the button is gone.
     if(focused&&document.activeElement===document.body)this.focusOn(focused)||(this.dialogs.at(-1)?.message||this.status).focus();
     this.follow();
@@ -731,8 +731,9 @@ class FluvalScheduleColours extends HTMLElement {
   renderManual(){
     const {light,presets}=this.entities,state=this.state(light),levels=[...this.levels()];
     const dial=this.mixer(this.body,{size:295,height:284,levels,channel:this.channel,allowed:()=>(!levels.some(Boolean)&&levels.includes(0)&&[this.mix,this.mix.last].some(item=>same(levels,item?.sent)))||this.isOn(),mix:this.mix,onselect:channel=>{this.channel=channel;},onchange:()=>this.setLevels(levels)});
-    const on=state?.state==='on',power=this.iconButton(dial,'power','Light',()=>this.run(()=>this.call('light',on?'turn_off':'turn_on',{entity_id:light})),'power',30);
-    power.setAttribute('aria-pressed',String(on));power.title=on?'Turn the light off':'Turn the light on';power.disabled=!state||state.state==='unavailable';
+    // pressed: what the power button or a weather effect was asked for, shown until the light has answered.
+    const on=state?.state==='on',power=this.iconButton(dial,'power','Light',()=>{this.pressed={on:!on};this.run(()=>this.call('light',on?'turn_off':'turn_on',{entity_id:light}));},'power',30);
+    power.setAttribute('aria-pressed',String(this.pressed?.on??on));power.title=on?'Turn the light off':'Turn the light on';power.disabled=!state||state.state==='unavailable';
     if(presets.some(Boolean)){
       const row=element(this.body,'div','presets');row.setAttribute('role','group');row.setAttribute('aria-label','Presets');
       for(const slot of [1,2,3,4]){
@@ -745,9 +746,9 @@ class FluvalScheduleColours extends HTMLElement {
     if(options.length){
       const running=state.attributes.effect;
       // Pressing the running effect ends it.
-      this.effectTiles(element(this.body,'div','weather'),options,running,name=>{
+      this.effectTiles(element(this.body,'div','weather'),options,this.pressed?.effect??running,name=>{
         if(!this.isOn())return;
-        this.preset=null;this.run(()=>this.call('light','turn_on',{entity_id:light,effect:name===running?'off':name}));
+        this.preset=null;this.pressed={effect:name===running?'off':name};this.run(()=>this.call('light','turn_on',{entity_id:light,effect:name===running?'off':name}));
       });
     }
   }
