@@ -261,7 +261,8 @@ when the light refuses. The other controls stay locked until the answer is
 there. Over Bluetooth that usually takes between a quarter of a second and a
 little over a second; saving a schedule takes longer, and so does the first
 press after a few minutes without one, because Home Assistant has to connect to
-the light again. The buttons on the card
+the light again. On a slow Bluetooth link every press takes two to five
+seconds; see [Troubleshooting](#troubleshooting). The buttons on the card
 itself dim only when the answer takes longer than a second. In a dialog that is
 saving, and while a preview runs, they dim at once.
 
@@ -508,6 +509,7 @@ Replace `aabbccddeeff` with your device's MAC (without colons), and `person.you`
 | **ESPHome proxy is online but commands are unreliable** | Check Source for the adapter or proxy that owns the active connection, then check that proxy's Wi-Fi signal and scan settings. The integration asks HA for the best connectable route on reconnect; no adapter needs to be disabled manually. |
 | **Light entity doesn't turn the fixture on/off** | Confirm the detected model and Source, then reload the Fluval integration and retry. If the app currently owns the fixture's one Bluetooth connection, disconnect it and allow the active connection window to expire. |
 | **Entities show "unavailable"** | The light may be out of range or off. Move the light or HA adapter closer; check Reachable, Last seen, and RSSI. An idle GATT disconnect is expected when a finite active connection window is configured. |
+| **Every press takes several seconds** | The Bluetooth link to the light is slow. Home Assistant in a container needs the `NET_ADMIN` and `NET_RAW` capabilities to ask for a fast link; without them its log says "Missing required permissions for Bluetooth management" after a start, and a whole connection can stay several times slower. Adding the capabilities has not been tried with a Fluval light. |
 | **Colour or mode doesn't update** | Confirm that the detected model or selected lamp profile is correct, then retry in Manual mode. |
 | **Colour control doesn't change the light** | Confirm the fixture works in the Fluval app, select Manual mode, and retry. If it still fails, download diagnostics from the Fluval integration or device page and include the report with your model when opening an issue. |
 

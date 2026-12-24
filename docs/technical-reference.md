@@ -142,46 +142,62 @@ with no build step and no dependency. The integration serves it at
 no dashboard resource is needed. The address the frontend gets ends in `?v=` and
 the file's modification time: the file is served without a caching rule, and
 under one fixed address a browser or the app could run an old copy for days
-after an update. A page that is already open keeps the card it loaded until it
-is reloaded. Over HTTPS, Home Assistant before 2026.11 answers the next page
-load from its own cache first, so the old card can run for one more load. Where
-every file has the same fixed time, in a Nix store for example, the address does
-not change with an update.
+after an update. The time is read when Home Assistant starts: after copying in
+a new card file, restart Home Assistant and then reload the page. A page that
+is already open keeps the card it loaded until it is reloaded. Over HTTPS, Home
+Assistant before 2026.11 answers the next page load from its own cache first,
+so the old card can run for one more load. Where every file has the same fixed
+time, in a Nix store for example, the address does not change with an update.
+The file waits up to a minute for the frontend's `home-assistant` element
+before it registers the card.
 
-The same file changes two things outside dashboards, both through parts of the
-frontend that Home Assistant does not document:
+The same file changes two things outside the card itself, both through parts of
+the frontend that Home Assistant does not document:
 
 - It listens for the frontend's `hass-more-info` event. For a light of this
   integration, and for its App button, it opens the card in a dialog of its own
   and stops the standard popup. A request for another view of the popup, its
   history or settings for example, is left alone. **Standard view** sends the
-  event again with a mark that lets it through.
+  event again with a mark that lets it through. Nothing tells that dialog when
+  the states change, so it looks ten times a second while it is open.
 - It wraps the frontend's `callService`. A `button.press` whose first entity is
   an App button of this integration raises that same event in the page where
   the press was made, and is then passed on unchanged. The App button
   (`button.py`, translation key `app`) does nothing on the server.
 
-If a later Home Assistant changes either part, the standard popup opens as
-before and a press of the App button does nothing.
+If a later Home Assistant changes the event, a tap on a light opens the
+standard popup as before, and a press of the App button still opens the card.
+If it changes `callService`, a press of the App button does nothing, and a tap
+on a light still opens the card.
 
 Every request to the light locks the other controls until the answer is there.
 The pressed tab, preset, power button or weather effect is shown from the press
-on and put back when the light refuses. After an answer the card waits up to
-half a second for Home Assistant's new states before it draws again, because
+on and put back when the light refuses. After the answer to a dial change, a
+preset recall, a power press or a weather press, the card stays locked for up
+to half a second more, until Home Assistant's new states are there, because
 they can arrive just after the answer. The buttons on the card dim only when a
-wait lasts longer than a second.
+wait lasts longer than a second, or while a preview runs, which also locks
+them.
 
-The dial sends every channel in proportion to the whole. Low levels round small
-channels to 0, so the card keeps the mix from before the turn and uses it again
-while the light still has the levels the dial sent. The mix is kept in the page
-only, per config entry, and is given up when the light shows other levels. A
-channel that Home Assistant does not report is left out of what the dial sends.
-A dial turned with the keyboard sends 0.6 s after the last key.
+With no channel selected, the dial on the card sends every channel in
+proportion to the whole; with one selected it sends that channel alone. The
+dials in the schedule dialogs send nothing themselves and keep their mix only
+while the dialog is open. Low levels round small channels to 0, so the card
+keeps the mix from before the turn and uses it again while the light still has
+the levels the dial sent. The mix is kept in the page only, per config entry.
+It is not used while the light shows other levels, and counts again if the
+light comes back to exactly the levels the dial sent. A channel that Home
+Assistant does not report is left out of what the dial sends. Two cases differ:
+a selected channel is sent even when it is not reported, and when no reported
+channel is lit and there is no mix, the dial sets every channel to the same
+level, the unreported ones too. A dial turned with the keyboard sends 0.6 s
+after the last key, and at once on Enter or when the dial loses focus.
 
 Left as they are on purpose:
 
 - A message on the card is not taken back when the state changes elsewhere; it
-  goes with the next press.
+  goes with the next press. A change of the mode is the exception: the card
+  reads the schedule again, and only an error that is still true stays.
 - A mouse press on a button within 0.6 s of an arrow key on the dial can be
   lost.
 - While the popup of one light is open, a request to open another is ignored.
@@ -193,24 +209,43 @@ Left as they are on purpose:
 `scripts/check_schedule_card_browser.py` loads the card file in a real browser
 with a stand-in for Home Assistant and for the light; it contacts no Home
 Assistant and no light. It takes `chromium` (the default), `firefox` or
-`webkit`, and CI runs it in Chromium. Each check was tried against copies of
-the card with one behaviour broken on purpose, and fails there.
+`webkit`, and CI runs it in Chromium. On a bare Linux machine the browser needs
+`playwright install --with-deps chromium`, as in CI. 83 copies of the card,
+each with one behaviour broken on purpose, all fail the checks in Chromium. The
+oldest checks (registration, the card's editor, the layouts, the saves) are not
+covered by that list, and the list is not in the repository.
 
 On a real Fresh & Plant (307) light, in a desktop browser:
 
-- Tabs change the mode, the power button, the dial, a preset recall and the
-  dialogs work, with no error in the browser.
+- With the card as it is now: the App tile in a room view opens the card, tabs
+  change the mode, and the power button, the dial and a preset recall work,
+  with no error in the browser.
+- With the card before its last changes: a dialog opens and closes, and
+  schedule saves are confirmed. The saves were made by the card's save
+  function, not by a press on **Save** in a dialog.
 - An uneven mix of 60/30/18/6/3 turned down to 0 and up to 100 % comes back as
   100/50/30/10/5. One channel set to 0 stays at 0 when the whole dial is turned
   up. A light that something else switched off is not turned up by the dial.
-- A tab answers in 0.4 to 0.7 s, the power button in 0.2 to 1.4 s, a preset in
-  0.8 to 1.2 s and a schedule save in 2 s, or 4 s when it is sent twice. A key
-  step on the dial takes 1.2 to 1.4 s, the 0.6 s after the key included.
+- A press takes as long as the exchange with the light; Home Assistant alone
+  answers in under 10 ms. On a link with a connection interval of 18.75 ms the
+  power button answers in 0.2 to 0.3 s, a tab in 0.4 to 1.0 s and a preset in
+  0.8 to 1.2 s. A key step on the dial takes 1.2 to 1.9 s, the 0.6 s after the
+  key included. A schedule save took 2 s, or 4 s when it was sent twice. The
+  first press after the connection has closed takes about 2 s more. On a slow
+  link the same presses took 1.7 to 5 s; see [Link speed](#link-speed).
 - After a power press the new state reaches the page before the answer, so the
   button does not flip back.
 
-Not tried: the Home Assistant apps for Android and iOS, and a weather effect
-started from the card on a real light (that light has none).
+Not tried:
+
+- The Home Assistant apps for Android and iOS since the App button's press was
+  changed. Before that change a press opened nothing in the Android app.
+- A save made by a press on **Save** in a dialog, and the preview started from
+  the card.
+- Adding or deleting time points, the night shutoff, factory schedules and
+  timed effects.
+- A weather effect started from the card (that light has none).
+- Any light other than this first-generation one.
 
 ## Bluetooth lifecycle and diagnostics
 
@@ -247,3 +282,28 @@ FFF0/SPP commands whose written keys are observable use exact typed state
 readback; commands without an observable state key remain explicitly
 unverified. A successful GATT write is sent once, while only an actual write
 exception enters the bounded retry path.
+
+### Link speed
+
+How long a command takes follows the connection interval of the Bluetooth link.
+Measured on a Fresh & Plant (307) light from a Raspberry Pi's own adapter, with
+Home Assistant 2026.11 in a container:
+
+- At an interval of 18.75 ms a power command through Home Assistant answered in
+  0.06 to 0.22 s over five minutes on one connection, and the light asked for
+  no other interval in that time. Connecting first adds about 2 s.
+- One recorded connection began at 198.75 ms. A read from the light took 0.8 s
+  there. Five seconds after the connect the light asked for 10 to 20 ms, and
+  the change took four more seconds, so the first command was answered after
+  11 s. From then on commands were as fast as above.
+- In an earlier run every exchange with the light took 1.2 s and every press on
+  the card 1.7 to 5 s, for more than a minute. That connection was not
+  recorded, so its interval and the reason it stayed slow are not known.
+- BlueZ stores the interval the light asked for last and connects with it the
+  next time. What put 100 to 200 ms there is not known.
+
+Home Assistant asks for a fast interval itself before it connects, through the
+BlueZ management socket. In a container without the `NET_ADMIN` and `NET_RAW`
+capabilities it cannot, and logs "Missing required permissions for Bluetooth
+management" when it starts. The measurements above are from such a container.
+Not tried: the same light with the capabilities added.
