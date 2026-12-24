@@ -229,6 +229,19 @@ async def main():
                 return [during,card.mode,card.message,Boolean(card.shadowRoot.querySelector('.ring'))];
             }""")
             assert flipped == [["automatic", "Changing the mode…", True], "manual", "No answer", True], flipped
+            # Home Assistant can still hold the old mode when the light has answered: one read, and the tab keeps the focus.
+            await show(ring, [10] * 5)
+            await page.evaluate("""() => {
+                const read=card._hass.callWS;
+                card._hass.callWS=async message=>{const data=await read(message);data.fixture.mode='automatic';return data;};
+                card.shadowRoot.querySelector('.tabs [aria-label=Automatic]').click();
+            }""")
+            await chart.wait_for()
+            await page.wait_for_function("!card.busy")
+            accepted = await page.evaluate("""[card.mode,card.message,calls.filter(call=>call.type==='fluvalble/get_schedule').length,
+                card.shadowRoot.activeElement?.getAttribute('aria-label')]""")
+            assert accepted == ["automatic", "", 1, "Automatic"], accepted
+            await show(chart, [10] * 5, "automatic")
             # A preset shows its press at once too, and loses it when the light refuses.
             await show(ring, [10] * 5)
             pressed = await page.evaluate("""async () => {

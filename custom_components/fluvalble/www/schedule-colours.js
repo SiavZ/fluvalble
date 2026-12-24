@@ -317,9 +317,10 @@ class FluvalScheduleColours extends HTMLElement {
     if(mode===this.mode)return;
     const id=this.entities.mode;
     if(!this.state(id))return this.tell('The mode control of this light is not available in Home Assistant.',true);
-    // The tab changes at once. A refusal puts it back, unless another light was chosen meanwhile, and follow() then reads the mode the light has.
-    const before=this.mode,generation=this.loadGeneration;this.seenMode=this.mode=mode;
-    const back=error=>{if(generation===this.loadGeneration){this.mode=before;this.seenMode=undefined;}throw error;};
+    // The tab changes at once. A refusal puts it back, unless another light was chosen meanwhile.
+    // seenMode stays: Home Assistant can still hold the old mode when the answer is there, and follow() must not read that as a change.
+    const before=this.mode,generation=this.loadGeneration;this.mode=mode;
+    const back=error=>{if(generation===this.loadGeneration)this.mode=before;throw error;};
     if(!await this.run(()=>this._hass.callService('select','select_option',{entity_id:id,option:mode},undefined,false).catch(back),undefined,'Changing the mode…'))return;
     // The answer names the mode the light really has.
     if(await this.load()&&this.mode!==mode)this.tell('The light stayed in '+MODES[this.mode][1]+' mode. Try again.',true);
