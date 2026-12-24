@@ -316,6 +316,10 @@ async def main():
             await prompt(50)
             assert await sent() == [[50, 25, 13, 6, 0]]
             await show(ring, [50, 25, 13, 6, 0])
+            await page.evaluate("card._hass.states['light.l'].attributes.effect='Rain'")
+            await prompt(50)
+            assert await sent() == [[50, 25, 13, 6, 0]]
+            await show(ring, [50, 25, 13, 6, 0])
             await page.locator(".page .dots button").nth(0).click()
             await prompt(50)
             assert await sent() == [[50, None, None, None, None]]
@@ -468,8 +472,9 @@ async def main():
             assert pressed == ["false,true,false,false", "false,false,false,false", "No answer"], pressed
             # So do the power button and a weather effect, also the running effect, which a press ends.
             await show(ring, [10] * 5)
-            pressed = await page.evaluate("""async () => {
-                let refuse;card._hass.callService=()=>new Promise((_,reject)=>{refuse=reject;});
+            pressed, asked = await page.evaluate("""async () => {
+                let refuse;const asked=[];
+                card._hass.callService=(_,service,data)=>new Promise((_,reject)=>{asked.push([service,data.effect]);refuse=reject;});
                 card.fixture.effect_options=['Rain','Storm'];
                 card._hass.states['light.l'].attributes={effect_list:['Rain','Storm'],effect:'Rain'};card.render();
                 const keys=['.power','[aria-label=Rain]','[aria-label=Storm]'],find=key=>card.shadowRoot.querySelector('.page '+key);
@@ -478,10 +483,36 @@ async def main():
                     find(key).click();const during=marks();
                     refuse(Error('No answer'));await new Promise(done=>setTimeout(done));seen.push([during,marks(),card.message]);
                 }
-                return seen;
+                return [seen,asked];
             }""")
+            assert asked == [["turn_off", None], ["turn_on", "Storm"], ["turn_on", "off"]], asked
             before, during = "true,true,false", ["false,true,false", "true,false,true", "true,false,false"]
             assert pressed == [before, *[[seen, before, "No answer"] for seen in during]], pressed
+            # A dark light shows the press as well, and after the answer the button follows the light again.
+            await show(ring, [10] * 5)
+            answered = await page.evaluate("""async () => {
+                power('off');card._hass.callService=async()=>{};
+                const mark=()=>card.shadowRoot.querySelector('.page .power').getAttribute('aria-pressed');
+                card.shadowRoot.querySelector('.page .power').click();const seen=[mark()];power('on');
+                while(card.busy)await new Promise(done=>setTimeout(done,20));
+                seen.push(mark());power('off');return [...seen,mark()];
+            }""")
+            assert answered == ["true", "true", "false"], answered
+            # A weather press on a light that is off marks nothing, and a state that arrives during the wait keeps the mark.
+            await show(ring, [10] * 5)
+            waiting = await page.evaluate("""async () => {
+                const put=state=>{card.hass={...card._hass,states:{...card._hass.states,'light.l':{state,attributes:{effect_list:['Rain','Storm'],effect:null}}}};};
+                card.fixture.effect_options=['Rain','Storm'];put('off');
+                const storm=()=>card.shadowRoot.querySelector('.page [aria-label=Storm]');
+                storm().click();const dark=[storm().getAttribute('aria-pressed'),card.message];
+                let refuse;put('on');card._hass.callService=()=>new Promise((_,reject)=>{refuse=reject;});
+                storm().click();
+                card.hass={...card._hass,states:{...card._hass.states,'number.c1':{state:'33',attributes:{}}}};
+                const redrawn=storm().getAttribute('aria-pressed');refuse(Error('No answer'));
+                while(card.busy)await new Promise(done=>setTimeout(done,20));
+                return [...dark,redrawn];
+            }""")
+            assert waiting == ["false", "Light is turned off. Please turn it on first.", "true"], waiting
             # The buttons dim only when the light takes longer than a second to answer, with reduced motion too,
             # and a redraw late in the wait does not light them again.
             await show(ring, [10] * 5)
