@@ -146,9 +146,9 @@ async def main():
                     card.hass={states,user:{is_admin:admin},
                         callService:async(domain,service,data)=>{
                             calls.push({service,...data});
-                            // A light that takes what was sent: Home Assistant then reports it.
+                            // A light that takes what was sent: Home Assistant reports it just after the answer.
                             if(window.applies&&service==='set_channels')
-                                light(ids.map((_,i)=>data['channel_'+(i+1)]??levels[i]),mode,admin,stored);
+                                setTimeout(()=>light(ids.map((_,i)=>data['channel_'+(i+1)]??levels[i]),mode,admin,stored),20);
                         },
                         callWS:async message=>{
                             calls.push(message);
@@ -194,6 +194,9 @@ async def main():
             await page.evaluate("power('off')")
             await ring.press("ArrowUp")
             await refused()
+            await page.locator(".page [data-key=percent]").click()
+            await refused()
+            assert await page.evaluate("card.dialogs.length") == 0
             # Turned all the way down and up again, the mix is the one from before, also after Reload.
             await show(ring, [100, 50, 30, 5, 4])
             await ring.press("Home")
@@ -281,10 +284,16 @@ async def main():
             await show(ring, [None] * 5)
             await ring.press("End")
             await refused()
-            # A channel that is not reported stays out of what the dial sends.
+            # A channel that is not reported stays out of what the dial sends, and does not lock a dial turned to 0.
             await show(ring, [100, None, 30, 5, 4])
             await ring.press("ArrowDown")
             assert await sent() == [[99, None, 30, 5, 4]]
+            assert not await page.evaluate("calls.some(call=>'channel_2' in call)")
+            await ring.press("Home")
+            assert await sent(2) == [[99, None, 30, 5, 4], [0, None, 0, 0, 0]]
+            await show(ring, [0, None, 0, 0, 0])
+            await ring.press("End")
+            assert await sent() == [[100, None, 30, 5, 4]]
             # Each light has its own mix: the mix of another light does not unlock this one's dial.
             await show(ring, [100, 50, 30, 5, 4])
             await ring.press("Home")
