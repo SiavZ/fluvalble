@@ -37,7 +37,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   so it can be reached from the view of a room.
 - The card shows a press at once: a tab, a preset, the power button or a weather
   effect changes before the light has answered, and the buttons on the card dim only
-  when the answer takes longer than a second.
+  when the answer takes longer than a second or while a preview runs.
+- The dashboard card gets a new address with every update, so a browser or the app no
+  longer runs an old copy from its cache.
 
 ### Fixed
 

@@ -251,15 +251,17 @@ light with history and settings. This relies on parts of the frontend that Home
 Assistant does not document; if a later version changes them, the standard popup
 opens as before and a press of the App button does nothing. The App button sends
 nothing to the light: a press opens the screen only in the browser or app where
-it was made, so pressing it from an automation does nothing. After an update of
-the integration, reload the page or close and reopen the app; until then the App
-button does nothing.
+it was made, so pressing it from an automation does nothing. After the update
+that brings the App button, reload the page or close and reopen the app; until
+then the button does nothing.
 
 A press shows at once: a tab, a preset, the power button or a weather effect
 changes before the light has answered, and the card puts it back and says why
 when the light refuses. The other controls stay locked until the answer is
 there. Over Bluetooth that usually takes between a quarter of a second and a
-little over a second; saving a schedule takes longer. The buttons on the card
+little over a second; saving a schedule takes longer, and so does the first
+press after a few minutes without one, because Home Assistant has to connect to
+the light again. The buttons on the card
 itself dim only when the answer takes longer than a second. In a dialog that is
 saving, and while a preview runs, they dim at once.
 
