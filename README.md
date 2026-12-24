@@ -253,7 +253,7 @@ opens as before and a press of the App button does nothing. The App button sends
 nothing to the light: a press opens the screen only in the browser or app where
 it was made, so pressing it from an automation does nothing. After the update
 that brings the App button, reload the page or close and reopen the app; until
-then the button does nothing.
+then the button does nothing. If it still does nothing, reload once more.
 
 A press shows at once: a tab, a preset, the power button or a weather effect
 changes before the light has answered, and the card puts it back and says why

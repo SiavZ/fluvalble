@@ -143,7 +143,10 @@ no dashboard resource is needed. The address the frontend gets ends in `?v=` and
 the file's modification time: the file is served without a caching rule, and
 under one fixed address a browser or the app could run an old copy for days
 after an update. A page that is already open keeps the card it loaded until it
-is reloaded.
+is reloaded. Over HTTPS, Home Assistant before 2026.11 answers the next page
+load from its own cache first, so the old card can run for one more load. Where
+every file has the same fixed time, in a Nix store for example, the address does
+not change with an update.
 
 The same file changes two things outside dashboards, both through parts of the
 frontend that Home Assistant does not document:
@@ -182,6 +185,8 @@ Left as they are on purpose:
 - A mouse press on a button within 0.6 s of an arrow key on the dial can be
   lost.
 - While the popup of one light is open, a request to open another is ignored.
+- A dashboard resource that names the card's plain address is not needed. It
+  can bring an old copy of the card from the browser's cache into the popup.
 
 ### How the card is checked
 

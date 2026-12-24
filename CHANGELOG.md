@@ -39,7 +39,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   effect changes before the light has answered, and the buttons on the card dim only
   when the answer takes longer than a second or while a preview runs.
 - The dashboard card gets a new address with every update, so a browser or the app no
-  longer runs an old copy from its cache.
+  longer keeps an old copy for days. Over HTTPS, Home Assistant before 2026.11 can
+  show the old card for one more page load.
 
 ### Fixed
 
