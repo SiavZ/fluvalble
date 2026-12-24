@@ -230,17 +230,17 @@ On a real Fresh & Plant (307) light, in a desktop browser:
 - An uneven mix of 60/30/18/6/3 turned down to 0 and up to 100 % comes back as
   100/50/30/10/5. One channel set to 0 stays at 0 when the whole dial is turned
   up. A light that something else switched off is not turned up by the dial.
-- Home Assistant alone answers in under 10 ms. After a power press, a preset
-  recall or a dial change the card adds 0.1 to 0.2 s of its own. On a fast
-  link that is more than half of a power press; in every other press that was
-  timed, the exchange with the light is the largest part.
+- Home Assistant alone answers in 10 ms or less. After a power press, a preset
+  recall or a dial change the card adds 0.1 to 0.2 s of its own. The rest is
+  the request through Home Assistant to the light and, for a key on the dial,
+  the 0.6 s after the key.
 - On a link recorded at 18.75 ms the power button answered in 0.2 to 0.3 s, a
   tab in 0.8 to 1.0 s, a preset in 0.9 to 1.1 s and a key step on the dial in
   1.6 to 1.9 s, the 0.6 s after the key included. Most earlier runs, with no
-  interval recorded, were about as fast: a tab from 0.4 s, a key step from
-  1.2 s. One power press took 1.4 s, and one whole run was slow, see the next
-  point. A schedule save, timed with the card before its last changes and with
-  no interval recorded, took 2 s, or 4 s when it was sent twice.
+  interval recorded, were about as fast or faster: a tab from 0.4 s, a key
+  step from 1.2 s. One power press took 1.4 s, and one whole run was slow, see
+  the next point. A schedule save, timed with the card before its last changes
+  and with no interval recorded, took 2 s, or 4 s when it was sent twice.
 - In one run, with no interval recorded but most likely on a slow link, the
   same presses took 1.7 to 5 s; see [Link speed](#link-speed). The first
   command after the connection has closed takes longer: about 2 s more in one
