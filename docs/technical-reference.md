@@ -134,6 +134,79 @@ longer matches, and are deleted with the config entry.
 
 Both kinds need Manual mode to save and the light on to recall.
 
+## Dashboard card
+
+The card is one file, `custom_components/fluvalble/www/schedule-colours.js`,
+with no build step and no dependency. The integration serves it at
+`/fluvalble/schedule-colours.js` and has the frontend load it on every page, so
+no dashboard resource is needed. The address the frontend gets ends in `?v=` and
+the file's modification time: the file is served without a caching rule, and
+under one fixed address a browser or the app could run an old copy for days
+after an update. A page that is already open keeps the card it loaded until it
+is reloaded.
+
+The same file changes two things outside dashboards, both through parts of the
+frontend that Home Assistant does not document:
+
+- It listens for the frontend's `hass-more-info` event. For a light of this
+  integration, and for its App button, it opens the card in a dialog of its own
+  and stops the standard popup. A request for another view of the popup, its
+  history or settings for example, is left alone. **Standard view** sends the
+  event again with a mark that lets it through.
+- It wraps the frontend's `callService`. A `button.press` whose first entity is
+  an App button of this integration raises that same event in the page where
+  the press was made, and is then passed on unchanged. The App button
+  (`button.py`, translation key `app`) does nothing on the server.
+
+If a later Home Assistant changes either part, the standard popup opens as
+before and a press of the App button does nothing.
+
+Every request to the light locks the other controls until the answer is there.
+The pressed tab, preset, power button or weather effect is shown from the press
+on and put back when the light refuses. After an answer the card waits up to
+half a second for Home Assistant's new states before it draws again, because
+they can arrive just after the answer. The buttons on the card dim only when a
+wait lasts longer than a second.
+
+The dial sends every channel in proportion to the whole. Low levels round small
+channels to 0, so the card keeps the mix from before the turn and uses it again
+while the light still has the levels the dial sent. The mix is kept in the page
+only, per config entry, and is given up when the light shows other levels. A
+channel that Home Assistant does not report is left out of what the dial sends.
+A dial turned with the keyboard sends 0.6 s after the last key.
+
+Left as they are on purpose:
+
+- A message on the card is not taken back when the state changes elsewhere; it
+  goes with the next press.
+- A mouse press on a button within 0.6 s of an arrow key on the dial can be
+  lost.
+- While the popup of one light is open, a request to open another is ignored.
+
+### How the card is checked
+
+`scripts/check_schedule_card_browser.py` loads the card file in a real browser
+with a stand-in for Home Assistant and for the light; it contacts no Home
+Assistant and no light. It takes `chromium` (the default), `firefox` or
+`webkit`, and CI runs it in Chromium. Each check was tried against copies of
+the card with one behaviour broken on purpose, and fails there.
+
+On a real Fresh & Plant (307) light, in a desktop browser:
+
+- Tabs change the mode, the power button, the dial, a preset recall and the
+  dialogs work, with no error in the browser.
+- An uneven mix of 60/30/18/6/3 turned down to 0 and up to 100 % comes back as
+  100/50/30/10/5. One channel set to 0 stays at 0 when the whole dial is turned
+  up. A light that something else switched off is not turned up by the dial.
+- A tab answers in 0.4 to 0.7 s, the power button in 0.2 to 0.3 s, a preset in
+  0.8 to 1.2 s and a schedule save in 2 s, or 4 s when it is sent twice. A key
+  step on the dial takes 1.2 to 1.4 s, the 0.6 s after the key included.
+- After a power press the new state reaches the page before the answer, so the
+  button does not flip back.
+
+Not tried: the Home Assistant apps for Android and iOS, and a weather effect
+started from the card on a real light (that light has none).
+
 ## Bluetooth lifecycle and diagnostics
 
 On load and reconnect, the integration asks Home Assistant for its best

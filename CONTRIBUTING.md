@@ -32,12 +32,20 @@ pytest tests/ -v
 # 3. Lint + format
 ruff check custom_components/ tests/
 ruff format --check custom_components/ tests/
+
+# 4. Only for a change to the dashboard card: check it in a real browser
+pip install playwright && playwright install chromium
+python scripts/check_schedule_card_browser.py
 ```
 
 ## Tests
 
 - New behaviour **must** come with a unit test. We use `pytest` and
   `pytest-asyncio`.
+- New behaviour of the dashboard card
+  (`custom_components/fluvalble/www/schedule-colours.js`) comes with a check in
+  `scripts/check_schedule_card_browser.py`. It uses no Home Assistant and no
+  light.
 - Keep the suite green. The CI lint and test jobs must pass before a
   PR can be merged.
 - Coverage must remain at or above the floor in `pyproject.toml`

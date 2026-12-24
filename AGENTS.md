@@ -31,6 +31,8 @@ working in this repository. Read this before you start changing code.
 | BLE protocol constants | `custom_components/fluvalble/core/__init__.py` |
 | HA config flow | `custom_components/fluvalble/config_flow.py` |
 | Entities (switch, number, select, binary_sensor, light) | `custom_components/fluvalble/{switch,number,select,binary_sensor,light}.py` |
+| Dashboard card (one file, no build step) | `custom_components/fluvalble/www/schedule-colours.js` |
+| Card checks in a real browser | `scripts/check_schedule_card_browser.py` |
 | Tests | `tests/` |
 | CI | `.github/workflows/ci.yml`, `dev-to-master.yml`, `release.yml` |
 
@@ -52,6 +54,9 @@ mypy custom_components/fluvalble/
 
 # Coverage report
 pytest tests/ --cov=custom_components/fluvalble --cov-report=term-missing
+
+# Dashboard card checks (needs: pip install playwright && playwright install chromium)
+python scripts/check_schedule_card_browser.py
 ```
 
 ## What agents must NOT do
@@ -78,6 +83,10 @@ pytest tests/ --cov=custom_components/fluvalble --cov-report=term-missing
 - Read `docs/bug-triage.md` before assuming an open issue is unfixed.
 - Add a unit test for any new behaviour in `core/`, `__init__.py`, or
   any of the entity platforms.
+- Add a check to `scripts/check_schedule_card_browser.py` for any new
+  behaviour of the dashboard card, and see it fail with that behaviour
+  broken. `docs/technical-reference.md` → "Dashboard card" says how the
+  card works.
 - Keep the public BLE interface (anything in `core/`) backward
   compatible — the config flow and platforms depend on it.
 - Prefer editing an existing file to creating a new one unless the new
@@ -96,7 +105,8 @@ ruff format --check custom_components/ tests/
 All three must pass. If the change touched a platform file
 (`switch.py`, `number.py`, etc.) or the config flow, also re-read the
 relevant section of `README.md` and update it if the user-visible
-behaviour changed.
+behaviour changed. If it touched the dashboard card, also run the card
+checks; CI runs them in Chromium.
 
 ## Background
 
