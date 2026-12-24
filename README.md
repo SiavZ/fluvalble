@@ -244,10 +244,18 @@ manual control. A card added earlier as **Fluval schedule colours** becomes this
 card by itself.
 
 The same screen also opens when you tap the light entity anywhere in Home
-Assistant, in place of the standard light popup. **Standard view** at its bottom
-opens the standard popup with history and settings. This relies on a frontend
-event that Home Assistant does not document; if a later version changes it, the
-standard popup simply opens as before.
+Assistant, in place of the standard light popup, and when you tap the **App**
+button that each light has among its controls, for example in the view of its
+room. **Standard view** at its bottom opens the standard popup of the light with
+history and settings. This relies on a frontend event that Home Assistant does
+not document; if a later version changes it, the standard popup simply opens as
+before. The App button sends nothing to the light, so pressing it from an
+automation does nothing.
+
+A press shows at once: the tab changes and a preset lights up before the light
+has answered, and the card puts it back and says why when the light refuses.
+The other controls stay locked until the answer is there, which takes about half
+a second over Bluetooth, and dim only when it takes longer than a second.
 
 The three tabs are the light's modes. The card shows the mode the light is in, and
 **pressing a tab changes the mode of the light**.

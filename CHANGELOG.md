@@ -33,6 +33,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   of with **Save changes**. Cards already on a dashboard keep working.
 - Tapping a Fluval light entity opens that same screen instead of the standard light
   popup; **Standard view** in it opens the standard popup.
+- Each light has an **App** button among its controls that opens that screen as well,
+  so it can be reached from the view of a room.
+- The card shows a press at once: a tab changes and a preset lights up before the
+  light has answered, and the buttons dim only when the answer takes longer than a
+  second.
 
 ### Fixed
 

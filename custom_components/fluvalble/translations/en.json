@@ -140,6 +140,9 @@
       },
       "restore_last_manual": {
         "name": "Restore last Manual settings"
+      },
+      "app": {
+        "name": "App"
       }
     },
     "select": {

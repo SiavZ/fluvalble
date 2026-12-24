@@ -217,6 +217,40 @@ async def main():
             await show(ring, [10] * 5)
             await ring.press("ArrowUp")
             assert await sent() == [[11] * 5]
+            # A press shows at once, before the light has answered: the tab changes, and goes back when the light refuses,
+            # also when Home Assistant cannot tell the mode.
+            await show(ring, [10] * 5)
+            flipped = await page.evaluate("""async () => {
+                let refuse;card._hass.callService=()=>new Promise((_,reject)=>{refuse=reject;});
+                card._hass.states['select.m']={state:'unavailable',attributes:{}};
+                card.shadowRoot.querySelector('.tabs [aria-label=Automatic]').click();
+                const during=[card.mode,card.busy,Boolean(card.shadowRoot.querySelector('.chart'))];
+                refuse(Error('No answer'));await new Promise(done=>setTimeout(done));
+                return [during,card.mode,card.message,Boolean(card.shadowRoot.querySelector('.ring'))];
+            }""")
+            assert flipped == [["automatic", "Changing the mode…", True], "manual", "No answer", True], flipped
+            # A preset shows its press at once too, and loses it when the light refuses.
+            await show(ring, [10] * 5)
+            pressed = await page.evaluate("""async () => {
+                let refuse;card._hass.callService=()=>new Promise((_,reject)=>{refuse=reject;});
+                card.fixture.entities.presets=[1,2,3,4].map(slot=>'scene.p'+slot);card.render();
+                const row=()=>[...card.shadowRoot.querySelectorAll('.presets button')].map(el=>el.getAttribute('aria-pressed'));
+                card.shadowRoot.querySelectorAll('.presets button')[1].click();
+                const during=row().join();refuse(Error('No answer'));await new Promise(done=>setTimeout(done));
+                return [during,row().join(),card.message];
+            }""")
+            assert pressed == ["false,true,false,false", "false,false,false,false", "No answer"], pressed
+            # The buttons dim only when the light takes longer than a second to answer.
+            await show(ring, [10] * 5)
+            dimmed = await page.evaluate("""async () => {
+                let answer;card._hass.callService=()=>new Promise(resolve=>{answer=resolve;});
+                const look=()=>{const el=card.shadowRoot.querySelector('.power');return [el.disabled,getComputedStyle(el).opacity];};
+                card.shadowRoot.querySelector('.power').click();
+                const first=look();await new Promise(done=>setTimeout(done,1100));
+                const later=look();answer();return [first,later];
+            }""")
+            assert dimmed == [[True, "1"], [True, "0.55"]], dimmed
+            await page.wait_for_function("!card.busy")
             # Escape while a dialog's dial is being turned leaves no change under way behind.
             await show(chart, [10] * 5, "automatic")
             await page.get_by_role("button", name="Day light", exact=False).click()
@@ -275,23 +309,27 @@ async def main():
             }""") == [True, None, False]
             # The popup of the light entity is this card, also when a second integration shares the device.
             # Other lights, other entities and other views of the standard popup pass untouched.
+            # The App button of the device opens the card too, and its Standard view is the light's popup.
             passed = await page.evaluate("""() => {
                 const home=document.body.appendChild(document.createElement('home-assistant'));window.passed=[];
                 const mine={platform:'fluvalble',device_id:'device'};
-                home.hass={...card._hass,entities:{'light.l':mine,'select.m':mine,'light.x':{platform:'hue',device_id:'device'}},
+                home.hass={...card._hass,entities:{'light.l':mine,'select.m':mine,'light.x':{platform:'hue',device_id:'device'},
+                    'button.a':{...mine,translation_key:'app'},'button.i':{...mine,translation_key:'identify'},
+                    'button.x':{platform:'hue',device_id:'device',translation_key:'app'}},
                     devices:{device:{config_entries:['other','fixture']}},
                     callWS:async message=>message.type==='fluvalble/colour_editor_devices'
                         ?[{id:'fixture',name:'Fish tank'}]:card._hass.callWS(message)};
                 window.addEventListener('hass-more-info',event=>passed.push(event.detail));
                 window.tap=detail=>home.dispatchEvent(new CustomEvent('hass-more-info',{detail,bubbles:true,composed:true}));
-                const others=[{entityId:'light.x'},{entityId:'select.m'},{entityId:'light.l',view:'settings'},{entityId:null}];
+                const others=[{entityId:'light.x'},{entityId:'select.m'},{entityId:'light.l',view:'settings'},{entityId:null},
+                    {entityId:'button.i'},{entityId:'button.x'},{entityId:'button.a',view:'history'}];
                 others.forEach(tap);
                 const untouched=JSON.stringify(passed)===JSON.stringify(others)&&!document.querySelector('dialog');
                 // Two taps before the light is found open one popup.
                 tap({entityId:'light.l',view:'info'});tap({entityId:'light.l',view:'info'});
                 return [untouched,passed.length];
             }""")
-            assert passed == [True, 4], passed
+            assert passed == [True, 7], passed
             popup = page.locator("dialog > fluval-schedule-colours")
             await popup.wait_for()
             await page.wait_for_timeout(100)
@@ -304,12 +342,19 @@ async def main():
                 "view": "info",
                 "fluvalStandard": True,
             }
+            await page.evaluate("tap({entityId:'button.a'})")
+            await popup.wait_for()
+            assert await popup.evaluate("card=>card.entry") == "fixture"
+            await page.get_by_role("button", name="Standard view").click()
+            await page.wait_for_function("!document.querySelector('dialog')")
+            assert await page.evaluate("passed.at(-1)") == {"entityId": "light.l", "fluvalStandard": True}
             assert errors == []
             await page.close()
         await browser.close()
     print(
         f"PASS in {engine}: registration, picker, cached selection, 4/5-channel layouts, editor, confirmed, failed and "
-        "unconfirmed saves, stale responses, dial mix, fast drag, mode changed elsewhere, administrator note, popup"
+        "unconfirmed saves, stale responses, dial mix, fast drag, mode changed elsewhere, administrator note, "
+        "presses shown at once, popup of the light and of the App button"
     )
 
 

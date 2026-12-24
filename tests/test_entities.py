@@ -94,7 +94,7 @@ def test_create_entities_for_platforms():
     assert len(mode_entities) == 1
     assert mode_entities[0].attr == "mode"
     assert len(sensor.create_entities(device)) == 3
-    assert len(button.create_entities(device)) == 3
+    assert len(button.create_entities(device)) == 4
     assert len(binary_sensor.create_entities(device)) == 1
     assert len(light.create_entities(device)) == 1
     assert [entity.attr for entity in scene.create_entities(device)] == [f"manual_preset_{n}" for n in range(1, 5)]
@@ -325,6 +325,22 @@ def test_identify_button_routes_to_device_command():
         await entity.async_press()
 
         device.async_identify.assert_awaited_once_with()
+
+    asyncio.run(run_test())
+
+
+def test_app_button_shows_with_the_controls_and_sends_nothing_to_the_light():
+    async def run_test():
+        device = _make_device()
+        device._async_send_packet = AsyncMock()
+        entity = button.create_entities(device)[-1]
+
+        await entity.async_press()
+
+        # The frontend finds it by its translation key; an entity category would hide it from a room's view.
+        assert (entity.attr, entity._attr_translation_key) == ("app", "app")
+        assert getattr(entity, "_attr_entity_category", None) is None
+        device._async_send_packet.assert_not_awaited()
 
     asyncio.run(run_test())
 
