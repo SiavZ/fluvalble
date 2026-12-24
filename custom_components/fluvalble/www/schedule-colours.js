@@ -30,7 +30,7 @@ ha-card{display:block;overflow:hidden;background:var(--_page);border:0;border-ra
 button,input{font:inherit;color:inherit}
 button{border:0;padding:0;background:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button:disabled{cursor:default;opacity:.55}
-/* An answer within a second does not dim the card. A button that was disabled before the wait (.off) stays dim, and a redraw late in a wait (.late) does not light the buttons again.
+/* An answer within a second does not dim the card. A button that is disabled for a reason of its own (.off) stays dim, and a redraw late in a wait (.late) does not light the buttons again.
    It is one step in opacity, no motion, so reduced motion keeps it. */
 .busy:not(.late) button:disabled:not(.off){animation:wait 1s step-end!important}@keyframes wait{from{opacity:1}}
 :focus-visible{outline:2px solid var(--_text);outline-offset:2px}:focus:not(:focus-visible){outline:none}
@@ -173,6 +173,7 @@ const DAYS=['sunday','monday','tuesday','wednesday','thursday','friday','saturda
 const capital=word=>word[0].toUpperCase()+word.slice(1);
 // The light's modes: tab text, full name, and the schedule each one runs.
 const MODES={manual:['Man','Manual'],automatic:['Auto','Automatic','auto'],professional:['Pro','Professional','professional']};
+const stayed=mode=>'The light stayed in '+MODES[mode][1]+' mode. Try again.';
 const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort()):v);
 const same=(a,b)=>canonical(a)===canonical(b);
 // The mix each light's dial dimmed, per config entry: a popup is a new card every time it opens.
@@ -254,8 +255,11 @@ class FluvalScheduleColours extends HTMLElement {
     const mode=this.state(this.entities.mode)?.state;
     if(this.busy||!Object.hasOwn(MODES,mode)||mode===this.seenMode)return;
     this.seenMode=mode;if(mode===this.mode)return;
-    const error=this.failed&&this.message,open=this.dialogs.length;
-    if(await this.load()&&(error||open))this.tell(error||'The light is now in '+MODES[this.mode][1]+' mode.',Boolean(error));
+    const shown=this.failed&&this.message,open=this.dialogs.length;
+    if(!await this.load())return;
+    // That the light stayed in a mode is no longer true when it has left that mode.
+    const error=!Object.keys(MODES).some(other=>other!==this.mode&&shown===stayed(other))&&shown;
+    if(error||open)this.tell(error||'The light is now in '+MODES[this.mode][1]+' mode.',Boolean(error));
   }
   async run(request,apply=()=>'',busy='Working…'){
     const generation=this.loadGeneration,focused=this.focusKey();let message,failed=false;
@@ -284,7 +288,7 @@ class FluvalScheduleColours extends HTMLElement {
       if(mode!==this.mode){this.endPreview();this.closeDialogs();}
       Object.assign(this,{fixture:data.fixture,library:data.library,raw:data.colour_editor,mode,mix:mixes[this.entry]??={}});
       if(refresh&&!data.refresh_ok)throw Error('Could not read the light. Check its connection and try Reload.');
-      if(wanted&&mode!==wanted)throw Error('The light stayed in '+MODES[mode][1]+' mode. Try again.');
+      if(wanted&&mode!==wanted)throw Error(stayed(mode));
     },'Reading…');
   }
   request(message,timeout){
@@ -402,17 +406,18 @@ class FluvalScheduleColours extends HTMLElement {
     // With no channel selected the mix is kept: every channel moves in proportion to the brightest one.
     // A low level rounds a mix away, so the mix from before is used for as long as the levels are still the ones this dial set.
     // At 0 the light switches off, and the dial that did it may turn it up again.
-    let kept;
+    // The record before the last one is kept too: the light can refuse a send, or take it and lose the answer, and then its levels fit one of the two.
+    let kept,base;
+    const memory=now=>[mix,mix.last].find(item=>item&&same(now,item.sent))?.from||now;
     const set=level=>{
-      const from=mine()?before:[...levels];kept=channel===null?same(from,mix.sent)?mix.from:from:null;
+      base=mine()?before:[...levels];kept=channel===null?memory(base):null;
       const top=kept&&Math.max(...kept.map(item=>item??0));
       if(!kept)levels[channel]=level;else if(!top)levels.fill(level);else kept.forEach((item,i)=>{levels[i]=item===null?null:Math.round(item*level/top);});
       update();
     };
-    // A single channel turned to 0 can switch the light off as well, so its levels are remembered too. A send the light refused changes nothing: the mix from before stays.
-    const done=async()=>{
-      const last={...mix};Object.assign(mix,{sent:[...levels],from:kept||[...levels]});
-      if(await onchange()===false&&this.fixture&&last.sent&&same(this.levels(),last.sent))Object.assign(mix,last);
+    // A single channel turned to 0 can switch the light off as well; the last lit mix stays for the whole dial.
+    const done=()=>{
+      Object.assign(mix,{last:{sent:base,from:memory(base)},sent:[...levels],from:kept||(levels.some(Boolean)?[...levels]:memory(base))});onchange();
     };
     const update=()=>{
       const level=value(),known=channel===null?levels.some(item=>item!==null):levels[channel]!==null,name=channel===null?'All channels':names[channel];
@@ -723,7 +728,7 @@ class FluvalScheduleColours extends HTMLElement {
   empty(text){element(this.body,'p','empty',text);}
   renderManual(){
     const {light,presets}=this.entities,state=this.state(light),levels=[...this.levels()];
-    const dial=this.mixer(this.body,{size:295,height:284,levels,channel:this.channel,allowed:()=>(same(levels,this.mix.sent)&&!levels.some(Boolean))||this.isOn(),mix:this.mix,onselect:channel=>{this.channel=channel;},onchange:()=>this.setLevels(levels)});
+    const dial=this.mixer(this.body,{size:295,height:284,levels,channel:this.channel,allowed:()=>(!levels.some(Boolean)&&[this.mix,this.mix.last].some(item=>same(levels,item?.sent)))||this.isOn(),mix:this.mix,onselect:channel=>{this.channel=channel;},onchange:()=>this.setLevels(levels)});
     const on=state?.state==='on',power=this.iconButton(dial,'power','Light',()=>this.run(()=>this.call('light',on?'turn_off':'turn_on',{entity_id:light})),'power',30);
     power.setAttribute('aria-pressed',String(on));power.title=on?'Turn the light off':'Turn the light on';power.disabled=!state||state.state==='unavailable';
     if(presets.some(Boolean)){
@@ -820,6 +825,7 @@ if(!window.fluvalLightPopup){window.fluvalLightPopup=true;let asking;
 const home=()=>document.querySelector('home-assistant');
 const isApp=(hass,id)=>typeof id==='string'&&id.startsWith('button.')&&hass?.entities?.[id]?.platform==='fluvalble'&&hass.entities[id].translation_key==='app';
 // The icon of a tile and the Press button of a row press the App button and ask for no popup, so a press made in this browser asks for it.
+// Only the first entity of a press counts; a press that names several buttons, or a device, opens nothing.
 // shortcut: wraps the frontend's callService, which is not a documented API; if Home Assistant changes it, such a press does nothing, as it does on the server.
 const wrap=()=>{
   const hass=home()?.hass,call=hass?.callService;
@@ -831,8 +837,8 @@ const wrap=()=>{
   };
   hass.callService.fluval=true;
 };
-// Home Assistant's connection is not there yet when this file loads; every press starts with one of these.
-for(const type of ['pointerdown','keydown'])window.addEventListener(type,wrap,{capture:true,passive:true});
+// Home Assistant's connection is not there yet when this file loads; every press starts with one of these. Assistive software can click with no pointer and no key.
+for(const type of ['pointerdown','keydown','click'])window.addEventListener(type,wrap,{capture:true,passive:true});
 window.addEventListener('hass-more-info',async event=>{
   const detail=event.detail||{},id=detail.entityId,view=detail.view||detail.tab,hass=home()?.hass,entity=hass?.entities?.[id];
   const entries=hass?.devices?.[entity?.device_id]?.config_entries||[];
@@ -843,8 +849,8 @@ window.addEventListener('hass-more-info',async event=>{
   // Standard view is the popup of the light; the App button has nothing to show there.
   const light=app?Object.keys(hass.entities).find(other=>other.startsWith('light.')&&hass.entities[other].platform==='fluvalble'&&hass.entities[other].device_id===entity.device_id):id;
   const standard=()=>home().dispatchEvent(new CustomEvent('hass-more-info',{detail:{...detail,entityId:light||id,fluvalStandard:true},bubbles:true,composed:true}));
-  // The device can belong to a second integration as well, one that tracks Bluetooth devices for example. A second tap while that is looked up opens nothing more.
-  if(asking)return;
+  // The device can belong to a second integration as well, one that tracks Bluetooth devices for example. A second tap while that is looked up, or while the popup is open, opens nothing more.
+  if(asking||document.querySelector('dialog[open]>fluval-schedule-colours'))return;
   let entry=entries[0];
   if(entries.length>1)try{asking=true;entry=(await FluvalScheduleColours.prototype.request.call({_hass:hass},{type:'fluvalble/colour_editor_devices'},10000)).map(light=>light.id).find(found=>entries.includes(found));}catch{entry=undefined;}finally{asking=false;}
   if(!entry)return standard();

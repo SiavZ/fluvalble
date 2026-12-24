@@ -189,6 +189,14 @@ async def main():
             await show(ring, [0] * 5)
             await ring.press("End")
             assert await sent() == [[100, 50, 30, 5, 4]]
+            # A send whose answer was lost though the light took it: the dial switched the light off and may turn it up again.
+            await show(ring, [100, 50, 30, 5, 4])
+            await page.evaluate("() => { card._hass.callService=async()=>{throw Error('Connection lost');}; }")
+            await ring.press("Home")
+            await page.wait_for_function("card.message==='Connection lost'")
+            await show(ring, [0] * 5)
+            await ring.press("End")
+            assert await sent() == [[100, 50, 30, 5, 4]]
             # One selected channel turned to 0 switches the light off as well, and the dial may turn it up again.
             await show(ring, [0, 0, 0, 100, 0])
             await page.locator(".page .dots button").nth(3).click()
@@ -198,6 +206,31 @@ async def main():
             await ring.press("End")
             assert await sent() == [[None, None, None, 100, None]]
             await page.locator(".page .dots button").nth(3).click()
+            assert await page.evaluate("card.channel") is None
+            # ...and with no channel selected the dial then brings back the last lit mix, not every channel.
+            await show(ring, [0, 0, 0, 100, 0])
+            await page.locator(".page .dots button").nth(3).click()
+            await ring.press("Home")
+            assert await sent() == [[None, None, None, 0, None]]
+            await show(ring, [0] * 5)
+            await page.locator(".page .dots button").nth(3).click()
+            await ring.press("End")
+            assert await sent() == [[0, 0, 0, 100, 0]]
+            # A channel lit alone after the dial went to 0 is the mix from then on.
+            await show(ring, [100, 50, 30, 5, 4])
+            await ring.press("Home")
+            assert await sent() == [[0] * 5]
+            await show(ring, [0] * 5)
+            await page.locator(".page .dots button").nth(0).click()
+            await ring.press("PageUp")
+            assert await sent() == [[10, None, None, None, None]]
+            await show(ring, [10, 0, 0, 0, 0])
+            await ring.press("Home")
+            assert await sent() == [[0, None, None, None, None]]
+            await show(ring, [0] * 5)
+            await page.locator(".page .dots button").nth(0).click()
+            await ring.press("End")
+            assert await sent() == [[100, 0, 0, 0, 0]]
             assert await page.evaluate("card.channel") is None
             # A fast drag is followed.
             await show(ring, [10] * 5)
@@ -238,6 +271,11 @@ async def main():
             await show(ring, [10] * 5)
             await ring.press("ArrowUp")
             assert await sent() == [[11] * 5]
+            # A light that something else switched off is not turned up by the dial.
+            await show(ring, [0] * 5)
+            await ring.press("End")
+            await page.wait_for_function("card.message==='Light is turned off. Please turn it on first.'")
+            assert await page.evaluate("sent().length") == 0
             # A press shows at once, before the light has answered: the tab changes, and goes back when the light refuses,
             # also when Home Assistant cannot tell the mode.
             await show(ring, [10] * 5)
@@ -278,6 +316,32 @@ async def main():
             await page.wait_for_function("!card.busy")
             stayed = await page.evaluate("[card.mode,card.failed,card.message]")
             assert stayed == ["manual", True, "The light stayed in Manual mode. Try again."], stayed
+            # ...and takes that back when a second read finds the light in the mode that was asked for.
+            await show(ring, [10] * 5)
+            await page.evaluate("""() => {
+                const read=card._hass.callWS;let reads=0;
+                card._hass.callWS=async message=>{
+                    const data=await read(message);
+                    if(reads++)data.fixture.mode='automatic';
+                    else card.hass={...card._hass,states:{...card._hass.states,'select.m':{state:'automatic',attributes:{}}}};
+                    return data;
+                };
+                card.shadowRoot.querySelector('.tabs [aria-label=Automatic]').click();
+            }""")
+            await page.wait_for_timeout(200)
+            await page.wait_for_function("!card.busy")
+            late = await page.evaluate("[card.mode,card.failed,card.message]")
+            assert late == ["automatic", False, ""], late
+            # A mode with no stored schedule shows that it is loading while the mode changes.
+            await show(ring, [10] * 5)
+            loading = await page.evaluate("""async () => {
+                let answer;card._hass.callService=()=>new Promise(resolve=>{answer=resolve;});
+                card.shadowRoot.querySelector('.tabs [aria-label=Professional]').click();
+                const text=card.shadowRoot.querySelector('.empty')?.textContent;answer();return text;
+            }""")
+            assert loading == "Loading…", loading
+            await page.wait_for_timeout(200)
+            await page.wait_for_function("!card.busy")
             # A preset shows its press at once too, and loses it when the light refuses.
             await show(ring, [10] * 5)
             pressed = await page.evaluate("""async () => {
@@ -302,6 +366,16 @@ async def main():
             }""")
             assert dimmed == [[True, "1"], [True, "0.55"], [True, "0.55"]], dimmed
             await page.emulate_media(reduced_motion="no-preference")
+            await page.wait_for_function("!card.busy")
+            # A redraw early in the wait leaves them bright.
+            await show(ring, [10] * 5)
+            assert await page.evaluate("""async () => {
+                let answer;card._hass.callService=()=>new Promise(resolve=>{answer=resolve;});
+                card.shadowRoot.querySelector('.power').click();
+                await new Promise(done=>setTimeout(done,300));card.render();
+                const el=card.shadowRoot.querySelector('.power'),seen=[el.disabled,getComputedStyle(el).opacity];
+                answer();return seen;
+            }""") == [True, "1"]
             await page.wait_for_function("!card.busy")
             # A button that was disabled before the wait stays dim through it.
             await show(ring, [10] * 5)
@@ -409,6 +483,10 @@ async def main():
             await page.wait_for_timeout(100)
             assert await popup.count() == 1
             assert await popup.evaluate("card=>card.entry") == "fixture"
+            # A tap while the popup is open opens no second one.
+            await page.evaluate("tap({entityId:'light.l'})")
+            await page.wait_for_timeout(100)
+            assert await popup.count() == 1
             await page.get_by_role("button", name="Standard view").click()
             await page.wait_for_function("!document.querySelector('dialog')")
             assert await page.evaluate("passed.at(-1)") == {
@@ -422,26 +500,47 @@ async def main():
             await page.get_by_role("button", name="Standard view").click()
             await page.wait_for_function("!document.querySelector('dialog')")
             assert await page.evaluate("passed.at(-1)") == {"entityId": "light.l", "fluvalStandard": True}
-            # The icon of a tile presses the App button and asks for no popup: a press made in this browser opens the card
-            # and still reaches Home Assistant. Other presses open nothing.
-            pressed = await page.evaluate("""async () => {
-                const home=document.querySelector('home-assistant'),sent=[],asked=passed.length;
-                home.hass.callService=async(...call)=>{sent.push(call.slice(0,2).join('.'));};
-                window.dispatchEvent(new Event('pointerdown'));
+            # The icon of a tile and the Press button of a row press the App button and ask for no popup. Other presses
+            # open nothing and ask for nothing.
+            quiet = await page.evaluate("""async () => {
+                const home=document.querySelector('home-assistant'),asked=passed.length,dispatch=home.dispatchEvent;
+                window.presses=[];window.asks=0;
+                home.dispatchEvent=function(event){if(event.type==='hass-more-info')asks++;return dispatch.call(this,event);};
+                window.fresh=()=>{
+                    presses.length=0;asks=0;
+                    home.hass={...home.hass,callService:async(...call)=>{presses.push(call);return 'answer';}};
+                };
+                fresh();window.dispatchEvent(new Event('pointerdown'));
                 await home.hass.callService('button','press',{entity_id:'button.i'});
                 await home.hass.callService('button','press',{entity_id:'button.x'});
                 await home.hass.callService('homeassistant','update_entity',{entity_id:'button.a'});
+                await home.hass.callService('light','turn_on');
                 await new Promise(done=>setTimeout(done,50));
-                const quiet=!document.querySelector('dialog')&&passed.length===asked;
-                await home.hass.callService('button','press',undefined,{entity_id:['button.a']});
-                return [quiet,sent];
+                return [!document.querySelector('dialog'),passed.length===asked,asks,presses.map(call=>call.slice(0,2).join('.'))];
             }""")
-            calls = ["button.press", "button.press", "homeassistant.update_entity", "button.press"]
-            assert pressed == [True, calls], pressed
-            await popup.wait_for()
-            assert await popup.evaluate("card=>card.entry") == "fixture"
-            await page.get_by_role("button", name="Close").click()
-            await page.wait_for_function("!document.querySelector('dialog')")
+            calls = ["button.press", "button.press", "homeassistant.update_entity", "light.turn_on"]
+            assert quiet == [True, True, 0, calls], quiet
+            # A press of the App button made in this browser opens the card, once, whatever started the press and however
+            # it names the button, and reaches Home Assistant unchanged with its answer.
+            for kind, rest in (
+                ("pointerdown", [{"entity_id": "button.a"}, None, False, True]),
+                ("keydown", [{"entity_id": ["button.a"]}]),
+                ("click", [None, {"entity_id": ["button.a"]}]),
+            ):
+                pressed = await page.evaluate(
+                    """async ([type,rest]) => {
+                        fresh();window.dispatchEvent(new Event(type));window.dispatchEvent(new Event(type));
+                        const answer=await document.querySelector('home-assistant').hass.callService('button','press',...rest);
+                        return [answer,asks,presses.length,presses[0].length,presses[0].slice(2).every((item,i)=>item===rest[i])];
+                    }""",
+                    [kind, rest],
+                )
+                assert pressed == ["answer", 1, 1, 2 + len(rest), True], (kind, pressed)
+                await popup.wait_for()
+                assert await popup.count() == 1
+                assert await popup.evaluate("card=>card.entry") == "fixture"
+                await page.get_by_role("button", name="Close").click()
+                await page.wait_for_function("!document.querySelector('dialog')")
             assert errors == []
             await page.close()
         await browser.close()
