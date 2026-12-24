@@ -178,7 +178,7 @@ preset recall, a power press or a weather press, the card stays locked for up
 to half a second more, until Home Assistant's new states are there, because
 they can arrive just after the answer. The buttons on the card dim only when a
 wait lasts longer than a second, or while a preview runs, which also locks
-them, except **Stop** and Reload.
+them, except **Stop** and Reload. The tabs are locked too, but never dim.
 
 With no channel selected, the dial on the card sends every channel in
 proportion to the whole; with one selected it sends that channel alone. The
@@ -215,9 +215,9 @@ Assistant and no light. It takes `chromium` (the default), `firefox` or
 `playwright install --with-deps chromium`, as in CI. 83 copies of the card,
 each with one behaviour broken on purpose, all fail the checks in Chromium.
 The list does not cover every check. Among those without a broken copy are
-registration, the card's editor, the layouts, most saves, a selected channel,
-fast drags, the preview clock and other views of the popup. The list is not in
-the repository.
+registration, the card's editor, the layouts, most saves, sending a selected
+channel alone, fast drags, the preview clock and other views of the popup. The
+list is not in the repository.
 
 On a real Fresh & Plant (307) light, in a desktop browser:
 
@@ -230,18 +230,21 @@ On a real Fresh & Plant (307) light, in a desktop browser:
 - An uneven mix of 60/30/18/6/3 turned down to 0 and up to 100 % comes back as
   100/50/30/10/5. One channel set to 0 stays at 0 when the whole dial is turned
   up. A light that something else switched off is not turned up by the dial.
-- Most of a press is the exchange with the light; Home Assistant alone answers
-  in under 10 ms. After a power press, a preset recall or a dial change the
-  card adds 0.1 to 0.2 s of its own. On a link recorded at 18.75 ms the power
-  button answered in 0.2 to 0.3 s, a tab in 0.8 to 1.0 s, a preset in 0.9 to
-  1.1 s and a key step on the dial in 1.6 to 1.9 s, the 0.6 s after the key
-  included. Earlier runs, with no interval recorded, were as fast or faster: a
-  tab from 0.4 s, a key step from 1.2 s. One power press there took 1.4 s. A
-  schedule save, timed with the card before its last changes and with no
-  interval recorded, took 2 s, or 4 s when it was sent twice.
-- The first press after the connection has closed takes longer: about 2 s more
-  in one run, and up to 11 s in all when the link starts slow. In one run on a
-  slow link the same presses took 1.7 to 5 s; see [Link speed](#link-speed).
+- Home Assistant alone answers in under 10 ms. After a power press, a preset
+  recall or a dial change the card adds 0.1 to 0.2 s of its own. On a fast
+  link that is more than half of a power press; in every other press that was
+  timed, the exchange with the light is the largest part.
+- On a link recorded at 18.75 ms the power button answered in 0.2 to 0.3 s, a
+  tab in 0.8 to 1.0 s, a preset in 0.9 to 1.1 s and a key step on the dial in
+  1.6 to 1.9 s, the 0.6 s after the key included. Most earlier runs, with no
+  interval recorded, were about as fast: a tab from 0.4 s, a key step from
+  1.2 s. One power press took 1.4 s, and one whole run was slow, see the next
+  point. A schedule save, timed with the card before its last changes and with
+  no interval recorded, took 2 s, or 4 s when it was sent twice.
+- In one run, with no interval recorded but most likely on a slow link, the
+  same presses took 1.7 to 5 s; see [Link speed](#link-speed). The first
+  command after the connection has closed takes longer: about 2 s more in one
+  run, and 11 s in all in another, where the link started slow.
 - After a power press the new state reaches the page before the answer, so the
   button does not flip back.
 
@@ -307,12 +310,13 @@ Home Assistant 2026.11 in a container:
   there. Five seconds after the connect the light asked for 10 to 20 ms, and
   the change took four more seconds, so the first command was answered after
   11 s. From then on commands were as fast as above.
-- Earlier, for more than a minute, presses on the card took 1.7 to 5 s. In
+- Earlier, in a run of about 40 s, presses on the card took 1.7 to 5 s. In
   debug lines taken half a minute later, five of six exchanges with the light
-  took 1.2 s and one took 0.4 s. That time was not recorded, so the interval
-  and the reason it stayed slow are not known.
-- After the light's request BlueZ made the next two connections with 10 to
-  20 ms from the start. What made it use 100 to 200 ms before is not known.
+  took 1.2 s and one took 0.4 s. There is no Bluetooth recording of that minute
+  and a half, so the interval is not known, nor why the exchanges stayed slow.
+- After the light's request BlueZ made the next two recorded connections with
+  10 to 20 ms from the start. What made it use 100 to 200 ms before is not
+  known.
 
 Home Assistant asks a local adapter for a fast interval itself before it
 connects, through the BlueZ management socket. In a container without the
