@@ -203,7 +203,7 @@ On a real Fresh & Plant (307) light, in a desktop browser:
 - An uneven mix of 60/30/18/6/3 turned down to 0 and up to 100 % comes back as
   100/50/30/10/5. One channel set to 0 stays at 0 when the whole dial is turned
   up. A light that something else switched off is not turned up by the dial.
-- A tab answers in 0.4 to 0.7 s, the power button in 0.2 to 0.3 s, a preset in
+- A tab answers in 0.4 to 0.7 s, the power button in 0.2 to 1.4 s, a preset in
   0.8 to 1.2 s and a schedule save in 2 s, or 4 s when it is sent twice. A key
   step on the dial takes 1.2 to 1.4 s, the 0.6 s after the key included.
 - After a power press the new state reaches the page before the answer, so the
