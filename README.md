@@ -244,13 +244,14 @@ manual control. A card added earlier as **Fluval schedule colours** becomes this
 card by itself.
 
 The same screen also opens when you tap the light entity anywhere in Home
-Assistant, in place of the standard light popup, and when you tap the **App**
-button that each light has among its controls, for example in the view of its
-room. **Standard view** at its bottom opens the standard popup of the light with
-history and settings. This relies on a frontend event that Home Assistant does
-not document; if a later version changes it, the standard popup simply opens as
-before. The App button sends nothing to the light, so pressing it from an
-automation does nothing.
+Assistant, in place of the standard light popup, and when you tap or press the
+**App** button that each light has among its controls, for example in the view
+of its room. **Standard view** at its bottom opens the standard popup of the
+light with history and settings. This relies on parts of the frontend that Home
+Assistant does not document; if a later version changes them, the standard popup
+opens as before and a press of the App button does nothing. The App button sends
+nothing to the light: a press opens the screen only in the browser or app where
+it was made, so pressing it from an automation does nothing.
 
 A press shows at once: the tab changes and a preset lights up before the light
 has answered, and the card puts it back and says why when the light refuses.
@@ -262,7 +263,7 @@ The three tabs are the light's modes. The card shows the mode the light is in, a
 
 | Tab | What you can do |
 |---|---|
-| **Man** | Turn the dial to make the whole light brighter or dimmer; the colour mix stays, because every channel moves in proportion. A low level rounds small channels away, so the card remembers the mix and brings it back when you turn the dial up again, also from 0, where the light switches off. It forgets the mix when something else changes the light or the page is reloaded. Press a coloured dot first to set one channel. Press the percentage to type a number. The round button switches the light on and off. **P1**-**P4** load a preset; hold one, or use **Save to P1–P4…**, to save the current light there. Lights with weather effects show them below; press the running one to stop it. |
+| **Man** | Turn the dial to make the whole light brighter or dimmer; the colour mix stays, because every channel moves in proportion. A low level rounds small channels away, so the card remembers the mix and brings it back when you turn the dial up again, also from 0, where the light switches off. It uses the mix only while the light still has the levels the dial set, and forgets it when the page is reloaded. Press a coloured dot first to set one channel. Press the percentage to type a number. The round button switches the light on and off. **P1**-**P4** load a preset; hold one, or use **Save to P1–P4…**, to save the current light there. Lights with weather effects show them below; press the running one to stop it. |
 | **Auto** | See the day as a graph. Press **Day light** or **Night light** to set the levels, **Sunrise** or **Sunset** to set the times, and **Sleep** to switch the light off at night. |
 | **Pro** | See the graph and the time points. Press a time point to change it and hold it to delete it; the pencil lists all points with delete buttons and the plus adds one. |
 

@@ -178,6 +178,27 @@ async def main():
             assert await page.evaluate("card.load()")
             await ring.press("End")
             assert await sent() == [[100, 50, 30, 5, 4]]
+            # A send the light refused leaves the mix alone: the next turn of the dial uses it again.
+            await show(ring, [100, 50, 30, 5, 4])
+            await ring.press("Home")
+            assert await sent() == [[0] * 5]
+            await show(ring, [0] * 5)
+            await page.evaluate("() => { card._hass.callService=async()=>{throw Error('No answer');}; }")
+            await ring.press("End")
+            await page.wait_for_function("card.message==='No answer'")
+            await show(ring, [0] * 5)
+            await ring.press("End")
+            assert await sent() == [[100, 50, 30, 5, 4]]
+            # One selected channel turned to 0 switches the light off as well, and the dial may turn it up again.
+            await show(ring, [0, 0, 0, 100, 0])
+            await page.locator(".page .dots button").nth(3).click()
+            await ring.press("Home")
+            assert await sent() == [[None, None, None, 0, None]]
+            await show(ring, [0] * 5)
+            await ring.press("End")
+            assert await sent() == [[None, None, None, 100, None]]
+            await page.locator(".page .dots button").nth(3).click()
+            assert await page.evaluate("card.channel") is None
             # A fast drag is followed.
             await show(ring, [10] * 5)
             box = await ring.bounding_box()
@@ -242,6 +263,21 @@ async def main():
                 card.shadowRoot.activeElement?.getAttribute('aria-label')]""")
             assert accepted == ["automatic", "", 1, "Automatic"], accepted
             await show(chart, [10] * 5, "automatic")
+            # A light that stayed in its mode says so, also when Home Assistant takes the new mode while the light is read.
+            await show(ring, [10] * 5)
+            await page.evaluate("""() => {
+                const read=card._hass.callWS;
+                card._hass.callWS=async message=>{
+                    const data=await read(message);
+                    card.hass={...card._hass,states:{...card._hass.states,'select.m':{state:'automatic',attributes:{}}}};
+                    return data;
+                };
+                card.shadowRoot.querySelector('.tabs [aria-label=Automatic]').click();
+            }""")
+            await page.wait_for_timeout(200)
+            await page.wait_for_function("!card.busy")
+            stayed = await page.evaluate("[card.mode,card.failed,card.message]")
+            assert stayed == ["manual", True, "The light stayed in Manual mode. Try again."], stayed
             # A preset shows its press at once too, and loses it when the light refuses.
             await show(ring, [10] * 5)
             pressed = await page.evaluate("""async () => {
@@ -253,17 +289,28 @@ async def main():
                 return [during,row().join(),card.message];
             }""")
             assert pressed == ["false,true,false,false", "false,false,false,false", "No answer"], pressed
-            # The buttons dim only when the light takes longer than a second to answer.
+            # The buttons dim only when the light takes longer than a second to answer, with reduced motion too,
+            # and a redraw late in the wait does not light them again.
             await show(ring, [10] * 5)
+            await page.emulate_media(reduced_motion="reduce")
             dimmed = await page.evaluate("""async () => {
                 let answer;card._hass.callService=()=>new Promise(resolve=>{answer=resolve;});
                 const look=()=>{const el=card.shadowRoot.querySelector('.power');return [el.disabled,getComputedStyle(el).opacity];};
                 card.shadowRoot.querySelector('.power').click();
                 const first=look();await new Promise(done=>setTimeout(done,1100));
-                const later=look();answer();return [first,later];
+                const later=look();card.render();const redrawn=look();answer();return [first,later,redrawn];
             }""")
-            assert dimmed == [[True, "1"], [True, "0.55"]], dimmed
+            assert dimmed == [[True, "1"], [True, "0.55"], [True, "0.55"]], dimmed
+            await page.emulate_media(reduced_motion="no-preference")
             await page.wait_for_function("!card.busy")
+            # A button that was disabled before the wait stays dim through it.
+            await show(ring, [10] * 5)
+            assert await page.evaluate("""() => {
+                card._hass.states['light.l']={state:'unavailable',attributes:{}};
+                card.busy='Working…';card.since=performance.now();card.render();
+                const el=card.shadowRoot.querySelector('.power'),seen=[el.disabled,getComputedStyle(el).opacity];
+                card.busy='';card.render();return seen;
+            }""") == [True, "0.55"]
             # Escape while a dialog's dial is being turned leaves no change under way behind.
             await show(chart, [10] * 5, "automatic")
             await page.get_by_role("button", name="Day light", exact=False).click()
@@ -289,6 +336,20 @@ async def main():
                 return card.message;
             }""")
             assert unread.startswith("The light did not confirm the change and could not be read again."), unread
+            # Another light chosen while the first is read again: its card gets neither the message nor the focus.
+            moved = await page.evaluate("""async () => {
+                const read=card._hass.callWS,config=card.config,field=document.body.appendChild(document.createElement('input'));
+                card._hass.callWS=async message=>{
+                    if(message.refresh&&card.config===config)card.setConfig({...config,entry_id:'other'});
+                    return read(message);
+                };
+                field.focus();await card.save('auto',{...auto,sleep:{hour:19,minute:0}});
+                await new Promise(done=>setTimeout(done,50));
+                const seen=[card.entry,card.message,document.activeElement===field];
+                field.remove();card.setConfig(config);return seen;
+            }""")
+            assert moved == ["other", "", True], moved
+            await page.wait_for_function("!card.busy")
             # After a readback that shows something else the dialog stays, and the card shows what Home Assistant has.
             await show(chart, [10] * 5, "automatic")
             await page.get_by_role("button", name="Day light", exact=False).click()
@@ -326,7 +387,7 @@ async def main():
             passed = await page.evaluate("""() => {
                 const home=document.body.appendChild(document.createElement('home-assistant'));window.passed=[];
                 const mine={platform:'fluvalble',device_id:'device'};
-                home.hass={...card._hass,entities:{'light.l':mine,'select.m':mine,'light.x':{platform:'hue',device_id:'device'},
+                home.hass={...card._hass,entities:{'light.x':{platform:'hue',device_id:'device'},'light.l':mine,'select.m':mine,
                     'button.a':{...mine,translation_key:'app'},'button.i':{...mine,translation_key:'identify'},
                     'button.x':{platform:'hue',device_id:'device',translation_key:'app'}},
                     devices:{device:{config_entries:['other','fixture']}},
@@ -361,13 +422,33 @@ async def main():
             await page.get_by_role("button", name="Standard view").click()
             await page.wait_for_function("!document.querySelector('dialog')")
             assert await page.evaluate("passed.at(-1)") == {"entityId": "light.l", "fluvalStandard": True}
+            # The icon of a tile presses the App button and asks for no popup: a press made in this browser opens the card
+            # and still reaches Home Assistant. Other presses open nothing.
+            pressed = await page.evaluate("""async () => {
+                const home=document.querySelector('home-assistant'),sent=[],asked=passed.length;
+                home.hass.callService=async(...call)=>{sent.push(call.slice(0,2).join('.'));};
+                window.dispatchEvent(new Event('pointerdown'));
+                await home.hass.callService('button','press',{entity_id:'button.i'});
+                await home.hass.callService('button','press',{entity_id:'button.x'});
+                await home.hass.callService('homeassistant','update_entity',{entity_id:'button.a'});
+                await new Promise(done=>setTimeout(done,50));
+                const quiet=!document.querySelector('dialog')&&passed.length===asked;
+                await home.hass.callService('button','press',undefined,{entity_id:['button.a']});
+                return [quiet,sent];
+            }""")
+            calls = ["button.press", "button.press", "homeassistant.update_entity", "button.press"]
+            assert pressed == [True, calls], pressed
+            await popup.wait_for()
+            assert await popup.evaluate("card=>card.entry") == "fixture"
+            await page.get_by_role("button", name="Close").click()
+            await page.wait_for_function("!document.querySelector('dialog')")
             assert errors == []
             await page.close()
         await browser.close()
     print(
         f"PASS in {engine}: registration, picker, cached selection, 4/5-channel layouts, editor, confirmed, failed and "
         "unconfirmed saves, stale responses, dial mix, fast drag, mode changed elsewhere, administrator note, "
-        "presses shown at once, popup of the light and of the App button"
+        "presses shown at once, popup of the light and of the App button, a press of the App button"
     )
 
 

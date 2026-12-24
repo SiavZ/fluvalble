@@ -30,8 +30,9 @@ ha-card{display:block;overflow:hidden;background:var(--_page);border:0;border-ra
 button,input{font:inherit;color:inherit}
 button{border:0;padding:0;background:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button:disabled{cursor:default;opacity:.55}
-/* An answer within a second does not dim the card. */
-.busy button:disabled{animation:wait 1s step-end}@keyframes wait{from{opacity:1}}
+/* An answer within a second does not dim the card. A button that was disabled before the wait (.off) stays dim, and a redraw late in a wait (.late) does not light the buttons again.
+   It is one step in opacity, no motion, so reduced motion keeps it. */
+.busy:not(.late) button:disabled:not(.off){animation:wait 1s step-end!important}@keyframes wait{from{opacity:1}}
 :focus-visible{outline:2px solid var(--_text);outline-offset:2px}:focus:not(:focus-visible){outline:none}
 svg{display:block;overflow:visible}
 h2,h3,p{margin:0}fieldset{border:0;margin:0;padding:0;min-width:0}
@@ -258,7 +259,7 @@ class FluvalScheduleColours extends HTMLElement {
   }
   async run(request,apply=()=>'',busy='Working…'){
     const generation=this.loadGeneration,focused=this.focusKey();let message,failed=false;
-    this.busy=busy;this.message='';this.failed=false;this.render();
+    this.busy=busy;this.since=performance.now();this.message='';this.failed=false;this.render();
     try{
       const result=await request();
       if(generation!==this.loadGeneration)return false;
@@ -274,7 +275,8 @@ class FluvalScheduleColours extends HTMLElement {
   get surface(){return this.dialogs.at(-1)?.el||this.page;}
   focusKey(){return this.shadowRoot.activeElement?.dataset.key;}
   focusOn(key){[...this.surface.querySelectorAll('[data-key]')].find(el=>el.dataset.key===key)?.focus();return this.focusKey();}
-  load(refresh=false){
+  // wanted: the mode a tab asked for. A light that stayed in another mode is an error of the read, so a second read keeps the message.
+  load(refresh=false,wanted){
     this.loadGeneration++;
     // The timed effects can arrive after the active schedule; the light is asked for both.
     return this.run(()=>this.request({type:'fluvalble/get_schedule',entry_id:this.entry,refresh,schedule:'effects'},refresh?35000:10000),data=>{
@@ -282,6 +284,7 @@ class FluvalScheduleColours extends HTMLElement {
       if(mode!==this.mode){this.endPreview();this.closeDialogs();}
       Object.assign(this,{fixture:data.fixture,library:data.library,raw:data.colour_editor,mode,mix:mixes[this.entry]??={}});
       if(refresh&&!data.refresh_ok)throw Error('Could not read the light. Check its connection and try Reload.');
+      if(wanted&&mode!==wanted)throw Error('The light stayed in '+MODES[mode][1]+' mode. Try again.');
     },'Reading…');
   }
   request(message,timeout){
@@ -308,7 +311,9 @@ class FluvalScheduleColours extends HTMLElement {
     if(!saved&&(unread||unsure||changed)){
       if(!unsure)this.closeDialogs();
       const read=await this.load(unread);
-      if(entry===this.entry&&(read||unread))this.tell(!read?'The light did not confirm the change and could not be read again. The change may be stored; press Reload.':unread?'The light did not confirm the change. The card now shows what the light has stored; check it.':unsure?'The light did not confirm the change. The card shows what the light has stored; you can save again.':'The light had another schedule than the card showed, so nothing was written. The card now shows the light’s schedule; check it before you change it again.',true);
+      // Another light was chosen meanwhile: its card gets neither the message nor the focus.
+      if(entry!==this.entry)return saved;
+      if(read||unread)this.tell(!read?'The light did not confirm the change and could not be read again. The change may be stored; press Reload.':unread?'The light did not confirm the change. The card now shows what the light has stored; check it.':unsure?'The light did not confirm the change. The card shows what the light has stored; you can save again.':'The light had another schedule than the card showed, so nothing was written. The card now shows the light’s schedule; check it before you change it again.',true);
       if(!unsure)this.status.focus();
     }
     return saved;
@@ -323,7 +328,7 @@ class FluvalScheduleColours extends HTMLElement {
     const back=error=>{if(generation===this.loadGeneration)this.mode=before;throw error;};
     if(!await this.run(()=>this._hass.callService('select','select_option',{entity_id:id,option:mode},undefined,false).catch(back),undefined,'Changing the mode…'))return;
     // The answer names the mode the light really has.
-    if(await this.load()&&this.mode!==mode)this.tell('The light stayed in '+MODES[this.mode][1]+' mode. Try again.',true);
+    await this.load(false,mode);
   }
   setLevels(levels){
     this.sent=levels;this.preset=null;
@@ -404,7 +409,11 @@ class FluvalScheduleColours extends HTMLElement {
       if(!kept)levels[channel]=level;else if(!top)levels.fill(level);else kept.forEach((item,i)=>{levels[i]=item===null?null:Math.round(item*level/top);});
       update();
     };
-    const done=()=>{if(kept)Object.assign(mix,{sent:[...levels],from:kept});onchange();};
+    // A single channel turned to 0 can switch the light off as well, so its levels are remembered too. A send the light refused changes nothing: the mix from before stays.
+    const done=async()=>{
+      const last={...mix};Object.assign(mix,{sent:[...levels],from:kept||[...levels]});
+      if(await onchange()===false&&this.fixture&&last.sent&&same(this.levels(),last.sent))Object.assign(mix,last);
+    };
     const update=()=>{
       const level=value(),known=channel===null?levels.some(item=>item!==null):levels[channel]!==null,name=channel===null?'All channels':names[channel];
       litTicks.setAttribute('d',arc(radius,Math.floor(level*.68)*4-3));filled.setAttribute('d',arc(radius-25,level*2.7));thumb.setAttribute('transform',`translate(${at(radius-24,level*2.7)})`);
@@ -681,6 +690,7 @@ class FluvalScheduleColours extends HTMLElement {
     const device=this._hass?.devices?.[this.entities.device_id];
     this.heading.textContent=this.heading.title=this.config?.title||device?.name_by_user||device?.name||'Fluval light';
     this.page.classList.toggle('busy',Boolean(this.busy));this.page.setAttribute('aria-busy',String(Boolean(this.busy)));
+    this.page.classList.toggle('late',Boolean(this.busy)&&performance.now()-this.since>=1000);
     this.reload.disabled=Boolean(this.busy)||!this.entry;
     this.status.textContent=this.busy||this.message;this.status.setAttribute('role',this.failed?'alert':'status');this.status.classList.toggle('failed',this.failed);
     const ready=this.entry&&this.fixture?.channels.length,locked=Boolean(this.busy||this.previewTimer);
@@ -693,14 +703,14 @@ class FluvalScheduleColours extends HTMLElement {
     if(!this.entry)this.empty('Choose a Fluval light in this card’s visual configuration to get started.');
     else if(!ready)this.empty(this.busy?'Loading…':'Home Assistant has not found this light yet. Check that it is powered and in reach, then press Reload.');
     else if(!kind)this.renderManual();
-    else if(!this.raw[kind])this.empty('No saved '+MODES[this.mode][1]+' schedule is available in Home Assistant. Press Reload to read it from the light.');
+    else if(!this.raw[kind])this.empty(this.busy?'Loading…':'No saved '+MODES[this.mode][1]+' schedule is available in Home Assistant. Press Reload to read it from the light.');
     else{
       if(this._hass?.user?.is_admin===false)element(this.body,'p','name hint','Only an administrator of Home Assistant can change a schedule or a saved profile.');
       const profile=this.currentProfile();if(profile)element(this.body,'p','name',profile.name);
       if(kind==='auto')this.renderAuto();else this.renderProfessional();
       this.renderBar();
     }
-    if(locked)for(const el of this.body.querySelectorAll('button'))if(el.dataset.key!=='preview'||this.busy)el.disabled=true;
+    if(locked)for(const el of this.body.querySelectorAll('button'))if(el.disabled)el.classList.add('off');else if(el.dataset.key!=='preview'||this.busy)el.disabled=true;
     const points=this.body.querySelector('.points');if(points&&scrolled)points.scrollLeft=scrolled;
     if(focused&&!this.page.contains(this.shadowRoot.activeElement))[...this.page.querySelectorAll('[data-key]')].find(el=>el.dataset.key===focused)?.focus();
     for(const {el,fields,message,primary,submit} of this.dialogs){
@@ -806,11 +816,28 @@ window.customCards=window.customCards||[];
 if(!window.customCards.some(x=>x.type==='fluval-schedule-colours'))window.customCards.push({type:'fluval-schedule-colours',name:'Fluval light',description:'Control a Fluval light and edit the schedules it stores, laid out like the FluvalConnect app.',preview:false});
 // The popup of a Fluval light, and of the App button of its device, shows this card instead of the standard popup.
 // shortcut: 'hass-more-info' is not a documented frontend API; if Home Assistant changes it, the standard popup opens as before.
-if(!window.fluvalLightPopup){window.fluvalLightPopup=true;let asking;window.addEventListener('hass-more-info',async event=>{
-  const detail=event.detail||{},id=detail.entityId,view=detail.view||detail.tab,home=()=>document.querySelector('home-assistant'),hass=home()?.hass,entity=hass?.entities?.[id];
+if(!window.fluvalLightPopup){window.fluvalLightPopup=true;let asking;
+const home=()=>document.querySelector('home-assistant');
+const isApp=(hass,id)=>typeof id==='string'&&id.startsWith('button.')&&hass?.entities?.[id]?.platform==='fluvalble'&&hass.entities[id].translation_key==='app';
+// The icon of a tile and the Press button of a row press the App button and ask for no popup, so a press made in this browser asks for it.
+// shortcut: wraps the frontend's callService, which is not a documented API; if Home Assistant changes it, such a press does nothing, as it does on the server.
+const wrap=()=>{
+  const hass=home()?.hass,call=hass?.callService;
+  if(!call||call.fluval)return;
+  hass.callService=function(domain,service,data,target){
+    const id=[data?.entity_id??target?.entity_id].flat()[0];
+    if(domain==='button'&&service==='press'&&isApp(home()?.hass,id))home().dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:id},bubbles:true,composed:true}));
+    return call.apply(this,arguments);
+  };
+  hass.callService.fluval=true;
+};
+// Home Assistant's connection is not there yet when this file loads; every press starts with one of these.
+for(const type of ['pointerdown','keydown'])window.addEventListener(type,wrap,{capture:true,passive:true});
+window.addEventListener('hass-more-info',async event=>{
+  const detail=event.detail||{},id=detail.entityId,view=detail.view||detail.tab,hass=home()?.hass,entity=hass?.entities?.[id];
   const entries=hass?.devices?.[entity?.device_id]?.config_entries||[];
   // A request for another view of the standard popup, its history or settings for example, is left alone.
-  const app=id?.startsWith('button.')&&entity?.translation_key==='app';
+  const app=isApp(hass,id);
   if(detail.fluvalStandard||(view&&view!=='info')||entity?.platform!=='fluvalble'||!(app||id.startsWith('light.'))||!entries.length)return;
   event.stopImmediatePropagation();
   // Standard view is the popup of the light; the App button has nothing to show there.
