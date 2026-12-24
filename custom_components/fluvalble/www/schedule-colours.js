@@ -399,7 +399,8 @@ class FluvalScheduleColours extends HTMLElement {
     const ticks=`stroke-width="10" stroke-dasharray="${degree} ${3*degree}"`;
     const svg=drawing(ring,size,height,`<path class="track" ${ticks} d="${arc(radius,269)}"/><path class="fill" ${ticks}/><path class="track" stroke-width="25" d="${arc(radius-25,270)}"/><path class="fill" stroke-width="25"/><g><circle class="knob" r="15"/><circle class="core" r="10.8"/></g>`);
     const [,litTicks,,filled]=svg.querySelectorAll('path'),thumb=svg.querySelector('g');
-    const percent=this.button(box,'',()=>allowed()&&this.askPercent(value(),level=>{set(level);if(!same(base,levels))done();}),'percent','percent'),number=element(percent,'b'),target=element(percent,'span');
+    // The same number is sent again, because the light may have left it (an effect runs), but it is no new mix.
+    const percent=this.button(box,'',()=>allowed()&&this.askPercent(value(),level=>{set(level);if(same(base,levels))onchange();else done();}),'percent','percent'),number=element(percent,'b'),target=element(percent,'span');
     const dots=element(parent,'div','dots');dots.setAttribute('role','group');dots.setAttribute('aria-label','Channels');
     const buttons=names.map((name,i)=>{const el=colour(this.button(dots,'',()=>{channel=channel===i?null:i;onselect(channel);update();},'dot','channel-'+(i+1)),name);element(el,'i');return el;});
     const value=()=>channel===null?Math.max(...levels.map(level=>level??0)):levels[channel]??0;

@@ -298,7 +298,8 @@ async def main():
             await page.wait_for_function("!card.busy")
             await ring.press("End")
             assert await sent() == [[100, 50, 30, 5, 4]]
-            # The percent prompt keeps the mix as the dial does, and sends nothing when the number stays the same.
+            # The percent prompt keeps the mix as the dial does. The same number is sent again, which ends a running
+            # effect, and is not taken for a new mix.
             await show(ring, [80, 40, 20, 10, 0])
             await prompt(0)
             assert await sent() == [[0] * 5]
@@ -308,9 +309,10 @@ async def main():
             await show(ring, [50, 25, 13, 6, 0])
             await page.locator(".page .dots button").nth(0).click()
             await prompt(50)
+            assert await sent() == [[50, None, None, None, None]]
             await page.locator(".page .dots button").nth(0).click()
             await ring.press("End")
-            assert await sent() == [[100, 50, 25, 13, 0]]
+            assert await sent(2) == [[50, None, None, None, None], [100, 50, 25, 13, 0]]
             assert await page.evaluate("card.channel") is None
             # A fast drag is followed.
             await show(ring, [10] * 5)
