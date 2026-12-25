@@ -30,7 +30,8 @@ working in this repository. Read this before you start changing code.
 | Fluval packet encryption | `custom_components/fluvalble/core/encryption.py` |
 | BLE protocol constants | `custom_components/fluvalble/core/__init__.py` |
 | HA config flow | `custom_components/fluvalble/config_flow.py` |
-| Entities (switch, number, select, binary_sensor, light) | `custom_components/fluvalble/{switch,number,select,binary_sensor,light}.py` |
+| Entities (light, switch, number, select, sensor, binary_sensor, button, scene) | `custom_components/fluvalble/{light,switch,number,select,sensor,binary_sensor,button,scene}.py` |
+| Schedule writing and the card's websocket commands | `custom_components/fluvalble/schedule_editor.py` |
 | Dashboard card (one file, no build step) | `custom_components/fluvalble/www/schedule-colours.js` |
 | Card checks in a real browser | `scripts/check_schedule_card_browser.py` |
 | Tests | `tests/` |
