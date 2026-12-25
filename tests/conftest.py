@@ -62,6 +62,7 @@ def _stub_homeassistant():
     vol.Required = _identity
     vol.All = lambda *args, **kwargs: lambda value: value
     vol.Range = lambda *args, **kwargs: lambda value: value
+    vol.Any = lambda *args, **kwargs: lambda value: value
     vol.In = lambda *args, **kwargs: lambda value: value
 
     # ---- homeassistant.exceptions ----
@@ -176,6 +177,13 @@ def _stub_homeassistant():
     ha_dr.DeviceEntry = MagicMock
     ha_dr.CONNECTION_BLUETOOTH = "bluetooth"
     ha_dr.format_mac = lambda mac: str(mac).strip().upper().replace("-", ":")
+
+    # ---- homeassistant.helpers.entity_registry ----
+    # Not set on homeassistant.helpers, so a test can replace it in sys.modules.
+    ha_er = types.ModuleType("homeassistant.helpers.entity_registry")
+    ha_er.async_get = lambda _hass: types.SimpleNamespace(
+        async_get=lambda _entity_id: None, async_get_entity_id=lambda *_unique_id: None
+    )
 
     # ---- homeassistant.helpers.redact ----
     ha_redact = types.ModuleType("homeassistant.helpers.redact")
@@ -385,6 +393,22 @@ def _stub_homeassistant():
     ha_event.async_track_point_in_time = MagicMock(return_value=MagicMock())
     ha_event.async_track_time_interval = MagicMock(return_value=MagicMock())
 
+    # ---- homeassistant.helpers.service ----
+    ha_service = types.ModuleType("homeassistant.helpers.service")
+
+    def async_register_admin_service(hass, domain, service, service_func, schema=None):
+        async def admin_handler(call):
+            context = getattr(call, "context", None)
+            if context is not None and context.user_id:
+                user = await hass.auth.async_get_user(context.user_id)
+                if user is None or not user.is_admin:
+                    raise Unauthorized
+            await service_func(call)
+
+        hass.services.async_register(domain, service, admin_handler, schema)
+
+    ha_service.async_register_admin_service = async_register_admin_service
+
     # ---- homeassistant.helpers.config_validation ----
     ha_cv = types.ModuleType("homeassistant.helpers.config_validation")
     ha_cv.config_entry_only_config_schema = lambda domain: _Schema({domain: object})
@@ -418,6 +442,8 @@ def _stub_homeassistant():
         "homeassistant.helpers": ha_helpers,
         "homeassistant.helpers.config_validation": ha_cv,
         "homeassistant.helpers.device_registry": ha_dr,
+        "homeassistant.helpers.entity_registry": ha_er,
+        "homeassistant.helpers.service": ha_service,
         "homeassistant.helpers.redact": ha_redact,
         "homeassistant.helpers.entity": ha_entity,
         "homeassistant.helpers.entity_platform": ha_ep,

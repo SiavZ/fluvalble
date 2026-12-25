@@ -1,7 +1,7 @@
 """Tests for Fluval device schedule and channel behavior."""
 
 import asyncio
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
@@ -287,7 +287,7 @@ async def _async_test_product_effect_catalogue(product_id):
         expected = protocol.wifi_effect_packet(effect_id)
     else:
         expected = protocol.old_weather_effect_packet(effect_id)
-    device._async_send_packet.assert_awaited_once_with(expected)
+    assert [call.args for call in device._async_send_packet.await_args_list] == [(expected,)]
 
 
 def test_diagnostics_report_resolved_apk_product_capabilities():
@@ -736,7 +736,10 @@ async def _async_test_native_weather_effect_uses_apk_packet():
         }
     )
     device._async_prepare_command = AsyncMock(return_value=True)
-    device._async_send_packet = AsyncMock(return_value=True)
+    device._async_send_packet = AsyncMock(
+        side_effect=lambda packet, *, still_valid=None: still_valid is None or still_valid()
+    )
+    device.async_refresh_state = AsyncMock(return_value=True)
 
     assert await device.async_set_effect("Lightning")
 
@@ -769,11 +772,12 @@ async def _async_test_complete_device_commands_cannot_interleave_packets():
     device.client = SimpleNamespace(command_write_uuid="00001001-0000-1000-8000-00805f9b34fb")
     device.values.update({"mode": "automatic", "led_on_off": False})
     device._async_prepare_command = AsyncMock(return_value=True)
+    device.async_refresh_state = AsyncMock(return_value=True)
     first_packet_started = asyncio.Event()
     release_first_packet = asyncio.Event()
     packets = []
 
-    async def send_packet(packet):
+    async def send_packet(packet, **_):
         packets.append(packet)
         if len(packets) == 1:
             first_packet_started.set()
@@ -971,7 +975,7 @@ async def _async_test_four_effect_facebd_product_uses_apk_mesh_effect_id():
     device._async_send_packet = AsyncMock(return_value=True)
 
     assert await device.async_set_effect("Lightning")
-    device._async_send_packet.assert_awaited_once_with(protocol.wifi_effect_packet(1))
+    assert [call.args for call in device._async_send_packet.await_args_list] == [(protocol.wifi_effect_packet(1),)]
 
 
 def test_four_effect_facebd_status_uses_apk_mesh_effect_name():
@@ -2204,23 +2208,13 @@ async def _async_test_classic_manual_preset_actions_reject_unavailable_or_unsupp
     assert classic.diagnostics["status"] == "manual_preset_requires_manual_mode"
     classic._async_send_packet.assert_not_awaited()
 
-    facebd = _make_device(name="AquaSky3.0_Test")
-    facebd.client = _facebd_client()
-    facebd._async_prepare_command = AsyncMock(return_value=True)
-    facebd._async_send_packet = AsyncMock(return_value=True)
+    unknown = _make_device(name="Unknown_Test")
+    unknown._async_prepare_command = AsyncMock(return_value=True)
+    unknown._async_send_packet = AsyncMock(return_value=True)
 
-    assert not await facebd.async_save_manual_preset(1)
-    assert facebd.diagnostics["status"] == "unsupported_manual_preset"
-    facebd._async_send_packet.assert_not_awaited()
-
-    current_mesh = _make_device(name="PlantPro_Test", product_id=386)
-    current_mesh.client = SimpleNamespace(plant_pro_spp=False, wifi_facebd=False, command_write_uuid=None)
-    current_mesh._async_prepare_command = AsyncMock(return_value=True)
-    current_mesh._async_send_packet = AsyncMock(return_value=True)
-
-    assert not await current_mesh.async_save_manual_preset(1)
-    assert current_mesh.diagnostics["status"] == "unsupported_manual_preset"
-    current_mesh._async_send_packet.assert_not_awaited()
+    assert not await unknown.async_save_manual_preset(1)
+    assert unknown.diagnostics["status"] == "unsupported_manual_preset"
+    unknown._async_send_packet.assert_not_awaited()
 
 
 def test_effect_restore_keeps_complete_channel_packet():
@@ -2602,3 +2596,123 @@ def test_classic_manufacturer_data_is_not_facebd_protocol_evidence():
 
     assert device.facebd is False
     assert device.numbers() == AQUASKY_NUMBERS
+
+
+def test_unusual_532_advert_identifies_an_entry_without_a_stored_product_id():
+    advertisement = SimpleNamespace(
+        rssi=-60,
+        service_uuids=["facebd00-7261-6262-6974-696f74626c65"],
+        service_data={},
+        manufacturer_data={0x1234: b"\x00\x02\x14"},
+    )
+    device = Device("Light", advertisement=advertisement)
+    assert device.product_id == 532
+
+    device.product_id = None
+    device.client = SimpleNamespace(command_write_uuid=None, device=None)
+    device.update_ble(SimpleNamespace(address="AA:BB:CC:DD:EE:FF", name="Light", details={}), advertisement)
+    assert device.product_id == 532
+
+
+def test_classic_advertisement_fills_firmware_version():
+    device = _make_device(name="AquaSky2.0_Test", model="AquaSky 2.0 Bluetooth LED")
+    device.client = SimpleNamespace(command_write_uuid=None, device=None)
+    updates = []
+    device.register_update("firmware_version", lambda: updates.append(device.firmware_version))
+
+    def advertise(key, payload):
+        advertisement = SimpleNamespace(manufacturer_data={key: payload}, rssi=-60, service_uuids=[], service_data={})
+        device.update_ble(SimpleNamespace(address=device.mac, name=device.name, details={}), advertisement)
+
+    # Not digits, too short, and a current light (532, ASCII "0214"): all stay empty.
+    advertise(0x3130, b"48\x00\x01\x02\x03")
+    advertise(0x3130, b"4801")
+    advertise(0x3230, b"140103")
+    assert device.firmware_version is None
+
+    advertise(0x3130, bytes.fromhex("3438303130330000"))
+    assert device.product_id == 328
+    assert device.firmware_version == "103"
+    assert updates[-1] == "103"
+
+
+@pytest.mark.parametrize("connected", [True, False])
+def test_ble_heartbeat_resyncs_clock_only_after_offset_change_on_a_live_link(connected):
+    async def run():
+        device = _make_device(name="AquaSky2.0_Test", product_id=328)
+        hours = 2
+        device._local_now = lambda: datetime(2026, 6, 1, 12, tzinfo=timezone(timedelta(hours=hours)))
+        device.client = SimpleNamespace(
+            command_write_uuid="00001001",
+            ensure_connected=AsyncMock(return_value=True),
+            request_state=AsyncMock(return_value=True),
+            disconnect=AsyncMock(),
+            observed_state={},
+        )
+        device._async_send_packet = AsyncMock(return_value=True)
+        assert await device.async_sync_clock()
+        device._async_send_packet.reset_mock()
+        device.client.ensure_connected.reset_mock()
+        device.connected = connected
+
+        device._schedule_clock_resync()
+        assert device._clock_resync_task is None
+        hours = 1
+        device._schedule_clock_resync()
+
+        if not connected:
+            assert device._clock_resync_task is None
+            device.client.ensure_connected.assert_not_awaited()
+            return
+        await device._clock_resync_task
+        device._async_send_packet.assert_awaited_once_with(protocol.old_clock_packet(device._local_now()), verify=False)
+
+    asyncio.run(run())
+
+
+def test_ble_ping_loop_calls_the_heartbeat():
+    async def run():
+        device = _make_device(name="AquaSky2.0_Test", product_id=328)
+        client = device._new_client(SimpleNamespace(address=device.mac, name="x", details={}))
+        assert client.heartbeat_callback == device._schedule_clock_resync
+        if client.connect_task:
+            client.connect_task.cancel()
+        calls = []
+        client.heartbeat_callback = lambda: (calls.append(1), setattr(client, "_stopping", True))
+        client._ensure_client = AsyncMock(return_value=None)
+        client._initialize_session = AsyncMock(return_value=True)
+        client._ping_interval = 0
+        client.ping_time = float("inf")
+        client.wake_read_uuid = None
+        await asyncio.wait_for(client._ping_loop(), 1)
+        assert calls == [1]
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("product_id", [328, 545, 532])
+def test_a_clock_change_during_the_sync_is_sent_afterwards(product_id):
+    async def run():
+        device = _make_device(product_id=product_id)
+        hours = 2
+        device._local_now = lambda: datetime(2026, 3, 29, 3, tzinfo=timezone(timedelta(hours=hours)))
+
+        async def read():
+            nonlocal hours
+            hours = 3
+            return True
+
+        device.client = SimpleNamespace(
+            command_write_uuid="facebd02" if product_id == 532 else "00001001",
+            spp_transport=product_id == 545,
+            ensure_connected=AsyncMock(return_value=True),
+            request_state=read,
+            observed_state={protocol.WIFI_TZ_OFFSET_KEY: 120},
+        )
+        device._async_send_packet = AsyncMock(return_value=True)
+        assert await device.async_sync_clock()
+        assert device._clock_resync_due()
+        assert await device.async_sync_clock(force=True)
+        assert not device._clock_resync_due()
+
+    asyncio.run(run())

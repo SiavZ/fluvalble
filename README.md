@@ -28,8 +28,8 @@ Fluval BLE turns compatible Fluval aquarium lights into first-class Home Assista
 | **Local-first control** | Talk directly to the LED fixture over BLE; no internet, cloud account, or app login required. |
 | **Native light control** | Use Home Assistant's standard light card for power, brightness, colour, and supported controller-native effects. Product-specific FluvalConnect data translates the colour picker to the fixture's physical channels. |
 | **Exact channel controls** | Adjust every physical emitter with the same 0–100% channel layout and product-specific labels used by FluvalConnect. These sliders remain the authoritative control for exact spectrum tuning. |
-| **Native effects** | Use the light card to select the weather and lighting effects supported by the detected fixture. Turning off an active classic weather effect clears its manual channels before powering off, so the effect is not retained for the next On. |
-| **Native fixture schedules** | Select and read back schedules saved on the fixture using Fluval Connect. The fixture runs them independently of Home Assistant. |
+| **Native effects** | Use the light card to select the weather and lighting effects supported by the detected fixture. Turning off an active classic weather effect clears its manual channels before powering off, so the effect is not retained for the next On; that On brings back the mix used before the effect. |
+| **Native fixture schedules** | Read back, edit and (experimental) replace the Auto, Professional and timed-effect schedules saved on the fixture. The fixture runs them independently of Home Assistant. |
 | **Scheduled on/off indication** | Classic lights show expected Auto/Pro on/off state from the fixture's read-back schedule and synchronized clock, marked as assumed state. No lighting commands are sent to update the display. |
 | **Daylight-saving control** | FACEBD fixtures expose their onboard daylight-saving setting as a configuration switch, including when the transport is identified after setup. |
 | **Mode** | Select **Manual**, **Automatic**, or **Professional** from a dropdown. Setting a colour automatically switches the fixture to Manual mode. |
@@ -139,6 +139,8 @@ disconnect, scan for, reconnect to, or send commands to the light.
 For first-time setup, use **Configure → Fixture connection → Set up Local Wi-Fi
 over Bluetooth** on the existing Bluetooth entry. Home Assistant can use an
 active ESPHome proxy; a standalone provisioning script is not required.
+A ":" or a non-ASCII character in the network name or password is refused here,
+although FluvalConnect lets you type it.
 
 AquaSky 3.0 product **532** can also use its own Wi-Fi through your local MQTT
 broker, without a BLE bridge or vendor-cloud relay. This branch implements the
@@ -234,25 +236,67 @@ controller at a time.
 
 ### Edit saved schedule times and colours
 
-Add the **Fluval schedule colours** card from the dashboard card picker. The
-integration registers it automatically; no resource URL or YAML is needed.
-Registration waits for Home Assistant's frontend shell so the card remains
-available when Home Assistant installs its scoped custom-element registry.
-Choose the fixture once in the card's visual configuration.
-Day and Night both start collapsed. Expand whichever section you want to edit;
-the card remembers your open/closed choices during redraws and tab changes.
-A new card instance or selecting a different fixture starts both closed again.
-Opening or closing a section does not communicate with the light.
+Add the **Fluval light** card from the dashboard card picker and choose the light
+in its visual configuration. The integration registers the card itself; no resource
+URL or YAML is needed. The card is laid out and coloured like the light screen of
+the FluvalConnect app, with its own drawings, and besides the schedules it also has
+manual control. A card added earlier as **Fluval schedule colours** becomes this
+card by itself.
 
-Select the fixture's saved
-Automatic or Professional mode using the device's mode control, then open the
-matching card tab and click **Reload** if the schedule is not already loaded.
+The same screen also opens when you tap the light entity anywhere in Home
+Assistant, in place of the standard light popup. **Standard view** at its bottom
+opens the standard popup with history and settings. This relies on a frontend
+event that Home Assistant does not document; if a later version changes it, the
+standard popup simply opens as before.
+
+The three tabs are the light's modes. The card shows the mode the light is in, and
+**pressing a tab changes the mode of the light**.
+
+| Tab | What you can do |
+|---|---|
+| **Man** | Turn the dial to make the whole light brighter or dimmer; the colour mix stays, because every channel moves in proportion. A low level rounds small channels away, so the card remembers the mix and brings it back when you turn the dial up again, also from 0, where the light switches off. It forgets the mix when something else changes the light or the page is reloaded. Press a coloured dot first to set one channel. Press the percentage to type a number. The round button switches the light on and off. **P1**-**P4** load a preset; hold one, or use **Save to P1–P4…**, to save the current light there. Lights with weather effects show them below; press the running one to stop it. |
+| **Auto** | See the day as a graph. Press **Day light** or **Night light** to set the levels, **Sunrise** or **Sunset** to set the times, and **Sleep** to switch the light off at night. |
+| **Pro** | See the graph and the time points. Press a time point to change it and hold it to delete it; the pencil lists all points with delete buttons and the plus adds one. |
+
+The row below the Auto and Pro graphs has:
+
+- **Export**: put one of the three built-in schedules for the light's family, or
+  one you kept, on the light.
+- **Save as**: keep the light's present schedule in Home Assistant under a name. It is
+  offered for every light of the same product. Delete it under **Export**.
+- **Preview**: run through the schedule stored on the light in about 43 seconds; see
+  [Preview](#preview-experimental).
+- **Dynamic**: weather effects at set times and weekdays, on lights that store them.
+
+**Save** in a dialog writes that one change to the light at once and checks that the
+light stored it; **Cancel** or Escape changes nothing. If the light refuses, the card
+keeps showing the old value and says why. If the light does not confirm a write, the
+card shows what the light has stored, and reads the light again when it got no answer;
+when that read fails too it says that the change may be stored and asks for **Reload**.
+If the light had another schedule than the card showed, nothing is written and the
+card shows the light's.
+Sunrise and sunset must not overlap and can last at most four hours each, and two
+time points cannot share a time. Times follow the light's local clock.
+
+Changing a schedule, and keeping or deleting a profile under **Save as** and
+**Export**, requires a Home Assistant administrator; the Auto and Pro tabs say so to
+anyone else. The Man tab, the tabs themselves and the preview do not. Opening the card uses what Home Assistant already
+knows and does not connect over Bluetooth. The round arrow at the top reads the light
+again. A first-generation light only reports the schedule of the mode it is in.
+
+The card is always dark, like the app. A theme can change its colours with variables
+such as `fluval-page` or `fluval-accent`; all names are at the top of
+`custom_components/fluvalble/www/schedule-colours.js`.
+
+Adding or deleting time points, switching the night shutoff on or off, factory
+schedules and timed effects follow the app's code and have not been tried on a real
+light.
 
 The device's channel sliders represent its reported Manual channel values,
 not measured live output from an Auto/Pro programme. These remain separate
 from the schedule's Day/Night levels and Professional points, as in the app.
 Editing a channel slider switches the fixture to Manual mode; simply viewing
-or expanding the schedule card does not.
+the card does not.
 
 After a successful HA Manual-channel change, the integration saves the complete
 bank only when fresh fixture readback confirms it. **Restore last Manual
@@ -277,51 +321,63 @@ configured timezone, including when the container uses a different timezone.
 The fixture selector uses the Home Assistant device name and area, with the
 product model as a fallback instead of a Bluetooth address. Rename devices in
 Home Assistant to distinguish similar fixtures.
-Opening the card uses cached schedule data only; it does not scan or connect
-over Bluetooth. **Reload** explicitly requests a fresh read from the selected
-fixture and reports an error if the read cannot complete.
-The Automatic/Professional tabs select what to view, not the light's operating
-mode. On classic fixtures, select the matching mode with the device's mode
-control and press Reload to read its schedule; the card never switches modes
-just to populate a tab.
 
-Automatic groups channel levels into Day and Night sections, with sunrise and
-sunset start/end times and the night shutoff time when already enabled.
-Professional shows the saved timepoints as selectable buttons, with a time
-input for the selected point. Times follow the fixture's local clock.
-Changes stay in the card
-until **Save changes** is pressed; moving between timepoints keeps unsaved
-edits. Reloading or changing schedule tabs asks before discarding edits. Saving
-writes explicitly and checks fresh readback of times and channel levels.
-Sunrise/sunset windows must not overlap and can last at most four hours.
-Professional timepoints must remain in chronological order without duplicates,
-including schedules that cross midnight. Point counts and weather settings
-stay unchanged. If the fixture schedule changed after loading, reload it before
-saving. Use Fluval Connect to create schedules or add/remove timepoints.
+### Write whole schedules (experimental)
 
-Saving requires a Home Assistant administrator. The card does not preview
-output or write drafts automatically.
+Three actions also replace a schedule stored on the light, as the FluvalConnect app
+does:
 
-Use **Fluval Connect** for full schedule setup directly on the light. Home Assistant
-provides light controls, channel sliders, supported effects, mode selection and
-schedule readback and editing of existing times and colours.
+| Action | Replaces | Mode to select first |
+|---|---|---|
+| `fluvalble.set_native_auto_schedule` | Sunrise, sunset, night shutoff, day and night levels | Automatic |
+| `fluvalble.set_native_pro_schedule` | All Professional timepoints: 4 to 12, or 4 to 10 on first-generation lights | Professional |
+| `fluvalble.set_native_effect_schedule` | All timed effects: up to seven, or one, depending on the light and its firmware | Automatic or Professional |
+
+```yaml
+action: fluvalble.set_native_effect_schedule
+data:
+  device_id: YOUR_DEVICE_ID
+  windows:
+    - start: "20:00"
+      end: "20:30"
+      effect: Sun and lightning
+      weekdays: [monday, wednesday]
+```
+
+Write times in quotes. The actions never change the light's mode; in the wrong
+mode they stop with a message. Each write is read back from the light, and the
+action fails if the light does not confirm it. When a user runs them, that user
+must be an administrator; automations may run them too. An empty list of timed
+effects removes them all; a light that stores only one keeps it, switched off.
+This follows the app's code and has not been tried on a real light.
+
+### Preview (experimental)
+
+The action **Preview the light's schedule** (`fluvalble.preview_native_schedule`)
+shows the stored Auto or Professional day on the light in about 43 seconds. The
+light must be in Automatic or Professional mode, and stays in that mode.
+**Stop preview** (`fluvalble.stop_preview`) or any other command ends it.
+First-generation lights get their levels from Home Assistant, so the Bluetooth
+link stays open until the preview ends. This follows the FluvalConnect app's
+code and has not been tried on a real light.
+
 Select Auto or Professional to run the corresponding saved hardware schedule.
 
 See [hardware schedules](docs/hardware-schedules.md) for the programming workflow.
 
 Under **Developer tools → Actions**, the integration provides exact channel
-control and manual preset recall/save. Schedule programming, timed-weather
-editing, and schedule previews belong in Fluval Connect.
+control, manual preset recall/save, schedule writing and schedule preview.
 
 The `fluvalble.set_channels` action uses neutral `channel_1` through
 `channel_5` field names because the physical emitter assigned to each position
 depends on the product family. The device's Number entities show the exact APK
 label and are the clearest way to make individual adjustments.
 
-Classic fixtures also expose their four fixture-resident manual presets as
-**Manual preset P1** through **P4** scene entities. Activating a scene recalls
-the exact channel values read from that slot. Saving remains an explicit action
-because it overwrites the selected slot in the physical fixture.
+Lights expose four manual presets as **Manual preset P1** through **P4** scene
+entities. First-generation lights keep them in the lamp; newer lights keep them
+in Home Assistant, per light. Save one with the **Save manual preset** action
+while in Manual mode; activating the scene recalls it while the light is on. A
+slot that has never been saved stays unavailable.
 
 Supported fixtures also expose their onboard daylight-saving setting. See the
 [technical reference](docs/technical-reference.md) for controller limits,
@@ -338,11 +394,11 @@ After setup you'll see one device with entities like:
 | **Light** | Light | Power, brightness, colour, and supported native effects. |
 | **Numbers** | Product-specific channel names | Exact 0–100% control of each physical emitter: Red / Green / Blue / White for AquaSky, or the five APK-defined Plant or Marine channels. |
 | **Select** | Mode | Manual / Automatic / Professional. |
-| **Scenes** | Manual preset P1–P4 | Recalls one fixture-resident manual preset on classic controllers. |
+| **Scenes** | Manual preset P1–P4 | Recalls one saved manual preset (kept in the lamp on first-generation lights, in Home Assistant on newer ones). |
 | **Button** | Identify | Runs the fixture's native FluvalConnect Find command so the physical light identifies itself. |
 | **Binary sensor** | Reachable | Home Assistant still hears the fixture on a connectable Bluetooth route, or an active GATT session exists. |
 | **Sensors** | Signal strength / Source / Last seen | Bluetooth diagnostics. Last seen is the latest advertisement timestamp observed by Home Assistant; Source shows the active route's friendly name. |
-| **Button** | Sync Clock | Synchronizes the fixture's real-time clock with Home Assistant. |
+| **Button** | Sync Clock | Synchronizes the fixture's real-time clock with Home Assistant. The clock is also synced on each connection, and again on a live connection after a summer/winter time change. |
 | **Switch** | Daylight saving time | Onboard setting available on supported AquaSky 3.0 fixtures. |
 
 The channel sliders are the exact fixture state and match FluvalConnect's

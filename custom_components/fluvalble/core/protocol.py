@@ -32,6 +32,14 @@ WIFI_PRO_COUNT_KEY = 120
 WIFI_PRO_TIMES_KEY = 121
 WIFI_PRO_LEVELS_KEY = 122
 WIFI_SCHEDULED_EFFECT_KEY = 123
+WIFI_AUTO_KEYS = (
+    WIFI_AUTO_SUNRISE_KEY,
+    WIFI_AUTO_SUNSET_KEY,
+    WIFI_AUTO_SLEEP_KEY,
+    WIFI_AUTO_DAY_LEVELS_KEY,
+    WIFI_AUTO_NIGHT_LEVELS_KEY,
+)
+WIFI_PRO_KEYS = (WIFI_PRO_COUNT_KEY, WIFI_PRO_TIMES_KEY, WIFI_PRO_LEVELS_KEY)
 WIFI_MIN_PRO_POINTS = 4
 WIFI_MAX_PRO_POINTS = 12
 WIFI_MAX_EFFECT_WINDOWS = 7
@@ -52,6 +60,13 @@ SPP_PRO_SCHEDULE_KEY = 13
 SPP_EFFECT_KEY = 14
 SPP_MANUAL_KEY = SPP_EFFECT_KEY
 SPP_EFFECT_SCHEDULE_KEY = 15
+SPP_AUTO_KEYS = (
+    SPP_AUTO_SUNRISE_KEY,
+    SPP_AUTO_SUNSET_KEY,
+    SPP_AUTO_SLEEP_KEY,
+    SPP_AUTO_DAY_LEVELS_KEY,
+    SPP_AUTO_NIGHT_LEVELS_KEY,
+)
 SPP_MIN_PRO_POINTS = 4
 SPP_MAX_PRO_POINTS = 12
 SPP_MAX_EFFECT_WINDOWS = 7
@@ -154,16 +169,7 @@ def decode_wifi_auto_schedule(
     channel_count: int = 4,
 ) -> dict[str, Any] | None:
     """Decode FACEBD native Auto fields into the integration schedule shape."""
-    if channel_count not in (4, 5) or not all(
-        key in data
-        for key in (
-            WIFI_AUTO_SUNRISE_KEY,
-            WIFI_AUTO_SUNSET_KEY,
-            WIFI_AUTO_SLEEP_KEY,
-            WIFI_AUTO_DAY_LEVELS_KEY,
-            WIFI_AUTO_NIGHT_LEVELS_KEY,
-        )
-    ):
+    if channel_count not in (4, 5) or not all(key in data for key in WIFI_AUTO_KEYS):
         return None
     sunrise = _decode_minute_pair(data.get(WIFI_AUTO_SUNRISE_KEY), sunrise=True)
     sunset = _decode_minute_pair(data.get(WIFI_AUTO_SUNSET_KEY), sunrise=False)
@@ -378,13 +384,19 @@ def decode_old_auto_schedule(body: bytes, *, channel_count: int) -> dict[str, An
     sunset_ramp = (sunset_end - sunset_start) % 1440
     if sunrise_ramp > 240 or sunset_ramp > 240:
         return None
-    return {
+    result = {
         "sunrise": _ramp_dict(sunrise_start, sunrise_ramp),
         "sunset": _ramp_dict(sunset_end, sunset_ramp),
         "sleep": sleep,
         "day_levels": day_levels,
         "night_levels": night_levels,
     }
+    if remainder in (3, 9) and sleep is None:
+        # The lamp has a shutoff block that is off. A write must keep the block,
+        # so report it (with its stored time); no key means no block at all.
+        stored = _checked_minute(body[offset + 1], body[offset + 2])
+        result["sleep_off"] = None if stored is None else {"hour": stored // 60, "minute": stored % 60}
+    return result
 
 
 def decode_old_pro_schedule(body: bytes, *, channel_count: int) -> list[dict[str, Any]] | None:
@@ -418,14 +430,16 @@ def decode_old_effect_schedule(body: bytes, *, channel_count: int) -> list[dict[
         return None
     if body[0] == 1:
         base_length = channel_count * 2 + 9
-        remainder = len(body) - base_length
-        if remainder not in (6, 9):
-            return None
+        without_slot, with_slot = [0, 3], [6, 9]
     elif body[0] == 2 and len(body) >= 2:
         base_length = 2 + body[1] * (channel_count + 2)
-        if len(body) - base_length != 6:
-            return None
+        without_slot, with_slot = [0], [6]
     else:
+        return None
+    remainder = len(body) - base_length
+    if remainder in without_slot:
+        return []  # as in FluvalConnect, a report without the slot means none is stored
+    if remainder not in with_slot:
         return None
     return _decode_effect_schedule_blob(
         body[-6:],
@@ -620,7 +634,8 @@ def decode_spp_effect_schedule(
 ) -> list[dict[str, Any]] | None:
     """Decode the current FFF0/SPP key-15 timed-effect schedule."""
     blob = data.get(SPP_EFFECT_SCHEDULE_KEY)
-    if not isinstance(blob, bytes) or len(blob) != SPP_MAX_EFFECT_WINDOWS * 6:
+    # The app writes one 6-byte record and accepts any reply holding whole records.
+    if not isinstance(blob, bytes):
         return None
     return _decode_effect_schedule_blob(
         blob,
@@ -636,7 +651,7 @@ def _decode_effect_schedule_blob(
     maximum_effect_id: int,
 ) -> list[dict[str, Any]] | None:
     """Decode the APK's shared six-byte timed-effect window records."""
-    if len(blob) % 6 or len(blob) > maximum * 6:
+    if not blob or len(blob) % 6 or len(blob) > maximum * 6:
         return None
     windows = []
     for offset in range(0, len(blob), 6):
@@ -679,10 +694,18 @@ def state_mismatches(
     observed: Mapping[int, object], expected: Mapping[int, object] | None
 ) -> dict[int, dict[str, object]]:
     """Compare wire values without treating booleans and integers as equal."""
+
+    def used(key: int, value: Any) -> Any:
+        # Unused timed-effect windows are zero; a light may report more of them than were written.
+        if key in (WIFI_SCHEDULED_EFFECT_KEY, SPP_EFFECT_SCHEDULE_KEY) and isinstance(value, bytes):
+            while len(value) > 6 and value.endswith(bytes(6)):
+                value = value[:-6]
+        return value
+
     return {
         key: {"expected": value, "confirmed": confirmed}
         for key, value in (expected or {}).items()
-        if type(confirmed := observed.get(key)) is not type(value) or confirmed != value
+        if type(confirmed := observed.get(key)) is not type(value) or used(key, confirmed) != used(key, value)
     }
 
 

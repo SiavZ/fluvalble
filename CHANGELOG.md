@@ -7,6 +7,57 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Manual presets P1-P4 on current lights (FACEBD and FFF0/SPP), stored in Home
+  Assistant, with the same scenes and actions as first-generation lights.
+  Going back to an older version loses these current-light presets.
+- Experimental preview of the light's own Auto or Professional schedule, with the
+  actions `fluvalble.preview_native_schedule` and `fluvalble.stop_preview`.
+- Experimental actions that replace the light's whole Auto, Professional or
+  timed-effect schedule: `fluvalble.set_native_auto_schedule`,
+  `fluvalble.set_native_pro_schedule` and `fluvalble.set_native_effect_schedule`.
+- The dashboard card can add and delete Professional timepoints, switch the night
+  shutoff on or off, edit timed effects, load FluvalConnect's preset schedules,
+  keep named schedules in Home Assistant and start or stop the preview. These
+  parts are experimental.
+- First-generation lights show their advertised firmware version in device
+  information.
+
+### Changed
+
+- The dashboard card, now called **Fluval light**, looks like the light screen of the
+  FluvalConnect app and also has manual control: a dial for the whole mix or one channel,
+  on/off, presets P1-P4 and weather effects. Its tabs Man, Auto and Pro are the light's modes,
+  so pressing one changes the mode. Every change is saved from its own dialog instead
+  of with **Save changes**. Cards already on a dashboard keep working.
+- Tapping a Fluval light entity opens that same screen instead of the standard light
+  popup; **Standard view** in it opens the standard popup.
+
+### Fixed
+
+- Timed weather effects are read with the right weekday; they were shown one day
+  late.
+- Sync the clock and UTC offset on each local MQTT connection, and again on a
+  live connection after a summer/winter time change.
+- Manual presets and the last Manual bank are no longer overwritten when their file
+  could not be read at start; the light itself still loads.
+- Read local MQTT schedules that arrive in several messages.
+- Editing a first-generation Auto schedule whose night shutoff is switched off
+  no longer drops the stored shutoff settings.
+- Read timed effects from FFF0/SPP lights at every length the light sends.
+- First-generation lights: a schedule save the light took no notice of is sent again,
+  up to five sends in all, and a mode selection once more. A Fresh & Plant (307) light dropped
+  about one Auto save in eight and four Professional saves in ten.
+- Wait up to 2 s (was 0.75 s) for a light's answer to a read. On a slow Bluetooth link
+  a Fresh & Plant (307) light answered after 0.4 to 1.4 s, so most reads were lost.
+- Recognise AquaSky 3.0 (532) lights whose advertisement is shifted. Experimental:
+  no such advertisement from a real light is on record.
+- First-generation lights keep your colour mix through an Off during an effect,
+  instead of coming back at 100 % neutral. This also works when Home Assistant
+  restarts in between, or when the effect was started from Automatic. An effect is
+  not started while the light does not report that mix.
+
 ## [0.0.19] - 2026-12-23
 
 ### Added

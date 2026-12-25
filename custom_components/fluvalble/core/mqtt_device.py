@@ -33,12 +33,19 @@ class MqttDevice(Device):
         if connected:
             self.touch_seen(notify=False)
         else:
+            self.connection_losses += 1
             self._clock_synced = False
             self._clock_sync_started = False
+            self._offset_reported = self._offset_awaited = False
         for handler in self.updates_connect:
             handler()
         for handler in self.updates_component:
             handler()
+        # Every successful MQTT read lands here: the first one of a connection syncs.
+        self._schedule_clock_resync()
+
+    def _clock_resync_due(self) -> bool:
+        return not self._clock_synced or super()._clock_resync_due()
 
     async def _async_ensure_client(self) -> bool:
         return self.client is not None

@@ -540,6 +540,9 @@ def test_classic_schedule_readback_distinguishes_sleep_from_effect_slot():
     windows = protocol.decode_old_effect_schedule(base + effect, channel_count=4)
 
     assert auto["sleep"] is None
+    for without_slot in (base, base + bytes((0, 22, 0)), bytes((2, 1, 8, 0)) + day):
+        assert protocol.decode_old_effect_schedule(without_slot, channel_count=4) == []
+    assert protocol.decode_old_effect_schedule(base + bytes(4), channel_count=4) is None
     assert windows == [
         {
             "enabled": True,
@@ -576,3 +579,10 @@ def test_cbor_signed_timezone_offset():
     packet = protocol.cbor_map({protocol.WIFI_TZ_OFFSET_KEY: -150})
     decoded = protocol.decode_cbor_map(packet)
     assert decoded[protocol.WIFI_TZ_OFFSET_KEY] == -150
+
+
+@pytest.mark.parametrize("length,windows", [(0, None), (6, 1), (8, None), (12, 1), (42, 1)])
+def test_spp_timed_effect_readback_accepts_whole_records(length, windows):
+    blob = (bytes((0x80, 12, 0, 12, 10, 1)) + bytes(36))[:length]
+    decoded = protocol.decode_spp_effect_schedule({15: blob})
+    assert decoded is None if windows is None else len(decoded) == windows

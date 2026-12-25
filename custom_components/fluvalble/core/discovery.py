@@ -74,6 +74,24 @@ def has_facebd_advertisement(advertisement: AdvertisementData | None) -> bool:
     return any(uuid.startswith("facebd") for uuid in _advertised_protocol_keys(advertisement))
 
 
+def advertised_product_id(advertisement: AdvertisementData) -> int | None:
+    """Decode the product ID, including an AquaSky 3.0 whose layout is not the usual one."""
+    # A feeder (01DC) can hold the bytes 02 14 elsewhere in its payload.
+    if any(bytes(value)[8:10] == b"\x01\xdc" for value in advertisement.manufacturer_data.values()):
+        return None
+    product_id = product_id_from_manufacturer_data(advertisement.manufacturer_data)
+    # The app reads 532 with no company check and no real advert is on record, so
+    # accept its ID anywhere in the payload. FACEBD alone is not enough: the
+    # feeder (01DC) shares that service.
+    if (
+        product_id is None
+        and has_facebd_advertisement(advertisement)
+        and any(b"\x02\x14" in bytes(value) for value in advertisement.manufacturer_data.values())
+    ):
+        return 532
+    return product_id
+
+
 def has_mesh_advertisement(advertisement: AdvertisementData | None) -> bool:
     """Return whether the advertisement exposes the mesh fff0 service."""
     if advertisement is None:
@@ -133,9 +151,7 @@ def is_likely_fluval(
     devices cannot become Fluval light config flows.
     """
     del name
-    return bool(
-        advertisement is not None and product_id_from_manufacturer_data(advertisement.manufacturer_data) is not None
-    )
+    return advertisement is not None and advertised_product_id(advertisement) is not None
 
 
 def detect_model(name: str | None, advertisement: AdvertisementData | None) -> str:
@@ -145,8 +161,7 @@ def detect_model(name: str | None, advertisement: AdvertisementData | None) -> s
     facebd = has_facebd_advertisement(advertisement)
 
     if advertisement is not None:
-        product_id = product_id_from_manufacturer_data(advertisement.manufacturer_data)
-        product = product_from_id(product_id)
+        product = product_from_id(advertised_product_id(advertisement))
         if product is not None and product.model is not None:
             return product.model
 
@@ -203,6 +218,6 @@ def discovery_metadata(name: str | None, advertisement: AdvertisementData) -> di
             str(key): _data_as_hex(value) for key, value in advertisement.manufacturer_data.items()
         },
     }
-    if (product_id := product_id_from_manufacturer_data(advertisement.manufacturer_data)) is not None:
+    if (product_id := advertised_product_id(advertisement)) is not None:
         metadata[CONF_PRODUCT_ID] = product_id
     return metadata
