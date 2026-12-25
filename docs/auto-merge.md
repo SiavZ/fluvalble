@@ -1,7 +1,16 @@
 # Auto-merge and malice gate
 
-Mechanical PRs can squash-merge themselves once CI and the malice gate are green.
-This is intentionally narrow.
+**Not installed.** The two workflows below are proposals in `docs/ci/proposed/`.
+Until they are copied to `.github/workflows/` (see
+[Install note](#install-note-workflow-scope)), no PR is scanned by the malice gate
+and none merges itself.
+
+Once installed, they are meant to let mechanical PRs squash-merge themselves when
+CI and the malice gate are green. This is intentionally narrow. As written,
+`auto-merge.yml` has gaps: on a pull request event the job counts its own running
+check as pending and skips; GitHub does not start a workflow for a check suite
+that GitHub Actions created; and `gh` reports a bot author as `app/<name>`, which
+the `ALLOW` regex does not match.
 
 ## Allowlist
 
@@ -14,13 +23,14 @@ Only these authors may enable auto-merge:
 To add another known bot, update:
 
 1. `ALLOWLIST` in `scripts/automerge_eligibility.py`
-2. The `ALLOW` regex in `.github/workflows/auto-merge.yml`
+2. The `ALLOW` regex in `docs/ci/proposed/auto-merge.yml` (and in
+   `.github/workflows/auto-merge.yml` once installed)
 
 External contributors never auto-merge.
 
 ## Malice gate (fail closed)
 
-Every PR runs:
+Once installed, every PR to `main`, `master` or `dev` runs:
 
 - **Secret scan** (Gitleaks)
 - **Bandit** on changed Python files
@@ -35,12 +45,16 @@ Any finding blocks a green malice gate.
 - New lines matching dangerous patterns (network egress, subprocess/shell, `eval`/`exec`, dynamic import)
 - Substantive changes under `custom_components/fluvalble/core/{discovery,protocol,client}.py` (packet / UUID / FACEBD routing) — still need **Dev + Bob**, not just CI green
 
-Typing / null-safety-only edits that do not touch packet or UUID logic can still auto-merge when the author is allowlisted.
+In those three files the only added lines that pass are blank lines, comments,
+`typing` and `__future__` imports, and a bare `pass`. An annotation or a null
+check needs manual review. Removed lines are not checked.
 
 ## Workflows
 
-- `.github/workflows/malice-gate.yml` — scanners + eligibility
-- `.github/workflows/auto-merge.yml` — enables `gh pr merge --auto --squash` when checks are green
+Both are in `docs/ci/proposed/` until installed:
+
+- `malice-gate.yml`: scanners + eligibility
+- `auto-merge.yml`: enables `gh pr merge --auto --squash` when checks are green
 
 ## Install note (workflow scope)
 

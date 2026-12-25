@@ -32,16 +32,24 @@ pytest tests/ -v
 # 3. Lint + format
 ruff check custom_components/ tests/
 ruff format --check custom_components/ tests/
+
+# 4. Only for a change to the dashboard card: check it in a real browser
+pip install playwright && playwright install chromium
+python scripts/check_schedule_card_browser.py
 ```
 
 ## Tests
 
 - New behaviour **must** come with a unit test. We use `pytest` and
   `pytest-asyncio`.
-- Keep the suite green. The CI lint and test jobs must pass before a
-  PR can be merged.
+- New behaviour of the dashboard card
+  (`custom_components/fluvalble/www/schedule-colours.js`) comes with a check in
+  `scripts/check_schedule_card_browser.py`. It uses no Home Assistant and no
+  light.
+- Keep the suite green. All CI jobs should pass before a PR is merged;
+  the mypy job only reports.
 - Coverage must remain at or above the floor in `pyproject.toml`
-  (currently 33%, with a target of ~70% as entity-platform tests land).
+  (currently 33%; the suite reaches about 87%).
 
 ## Code style
 
@@ -65,9 +73,12 @@ Before opening a new issue, please check the open issues and the
 
 Releases are tag-driven. The maintainer:
 
-1. Adds an `[Unreleased]` entry to `CHANGELOG.md` covering the work
-   landing in the next release.
-2. Bumps `version` in `custom_components/fluvalble/manifest.json`.
+1. Renames the `[Unreleased]` section of `CHANGELOG.md` to
+   `[X.Y.Z] - YYYY-MM-DD`.
+2. Bumps `version` in `custom_components/fluvalble/manifest.json` and adds
+   `docs/releases/vX.Y.Z.md`, which starts with `# Fluval BLE vX.Y.Z` (see
+   `docs/releases/README.md`). Without that file the tests and `release.yml`
+   fail.
 3. Merges the release-preparation PR into `main`.
 4. Tags that merge commit: `git tag v0.0.X && git push --tags`.
 5. The `release.yml` workflow builds the release assets and publishes

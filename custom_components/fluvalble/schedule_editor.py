@@ -221,14 +221,16 @@ async def async_setup_editor(hass):
         return
 
     url = "/fluvalble/schedule-colours.js"
-    path = str(Path(__file__).parent / "www" / "schedule-colours.js")
+    file = Path(__file__).parent / "www" / "schedule-colours.js"
+    path = str(file)
     if hasattr(hass.http, "async_register_static_paths"):
         from homeassistant.components.http import StaticPathConfig
 
         await hass.http.async_register_static_paths([StaticPathConfig(url, path, False)])
     else:
         hass.http.register_static_path(url, path, cache_headers=False)
-    frontend.add_extra_js_url(hass, url)
+    # The file's time makes a new address of every update: a browser keeps the old file for days otherwise.
+    frontend.add_extra_js_url(hass, f"{url}?v={file.stat().st_mtime_ns}")
     await async_load_library(hass, hass.data[DOMAIN])
 
     @websocket_api.websocket_command({vol.Required("type"): "fluvalble/colour_editor_devices"})

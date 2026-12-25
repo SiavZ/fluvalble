@@ -3074,7 +3074,8 @@ class Device:
         self.conn_info["mac"] = device.address
         details = device.details if isinstance(device.details, dict) else {}
         props = details.get("props", {})
-        self.touch_seen(rssi=props.get("RSSI"), notify=False)
+        # A session keeps the connected scanner's reading; this record can be old or another adapter's.
+        self.touch_seen(rssi=None if self.connected else props.get("RSSI"), notify=False)
 
         service_uuids = list(props.get("UUIDs", self.conn_info.get("service_uuids", [])))
         self.conn_info["service_uuids"] = service_uuids

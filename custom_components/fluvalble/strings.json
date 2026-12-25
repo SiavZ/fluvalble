@@ -78,7 +78,9 @@
         "description": "Detected model: {detected_model}",
         "data": {"ping_interval": "Keep-alive interval (seconds)", "connection_mode": "Bluetooth connection mode", "restore_previous_mode": "Restore previous mode after channels reach zero"},
         "data_description": {
-          "connection_mode": "Keep connected gives the fastest response but may prevent Fluval Connect from connecting."
+          "ping_interval": "How often Home Assistant reads from the light to keep the BLE connection alive. Lower values improve reliability at the cost of slightly more radio traffic. Default: 10 s.",
+          "connection_mode": "Keep connected gives the fastest response but may prevent Fluval Connect from connecting.",
+          "restore_previous_mode": "After all exact channel sliders reach zero, wait three seconds and restore the mode used before channel adjustment. Any new channel, power, or mode control cancels the restoration. This may allow the fixture's Auto or Professional schedule to turn the light back on. Default: off."
         }
       },
       "idle_window": {
@@ -140,6 +142,9 @@
       },
       "restore_last_manual": {
         "name": "Restore last Manual settings"
+      },
+      "app": {
+        "name": "App"
       }
     },
     "select": {

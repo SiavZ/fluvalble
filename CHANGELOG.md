@@ -29,10 +29,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The dashboard card, now called **Fluval light**, looks like the light screen of the
   FluvalConnect app and also has manual control: a dial for the whole mix or one channel,
   on/off, presets P1-P4 and weather effects. Its tabs Man, Auto and Pro are the light's modes,
-  so pressing one changes the mode. Every change is saved from its own dialog instead
+  so pressing one changes the mode. Every schedule change is saved from its own dialog instead
   of with **Save changes**. Cards already on a dashboard keep working.
 - Tapping a Fluval light entity opens that same screen instead of the standard light
   popup; **Standard view** in it opens the standard popup.
+- Each light has an **App** button among its controls that opens that screen as well,
+  so it can be reached from the view of a room.
+- The card shows a press at once: a tab, a preset, the power button or a weather
+  effect changes before the light has answered, and the buttons on the card dim only
+  when the answer takes longer than a second or while a preview runs.
+- The dashboard card gets a new address with every update, so a browser or the app no
+  longer keeps an old copy for days. Over HTTPS, Home Assistant before 2026.11 can
+  show the old card for one more page load.
 
 ### Fixed
 
@@ -57,6 +65,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   instead of coming back at 100 % neutral. This also works when Home Assistant
   restarts in between, or when the effect was started from Automatic. An effect is
   not started while the light does not report that mix.
+- On first-generation and FFF0/SPP lights, a report that began before a command and
+  finished after it no longer puts the older state back in Home Assistant. If the
+  state cannot be read again after that, a change of some channels or saving a
+  preset fails with "Home Assistant lost track of the light before the command was
+  sent. Try again".
+- While a light is connected, a command or read no longer replaces the signal
+  strength with the one in Home Assistant's record of the light, which can be old or
+  from another adapter. That record can carry a signal strength with a local
+  adapter read through BlueZ; the fault was found in a test run, not on a real setup.
+- The **Bluetooth options** form of an AquaSky 3.0 with MQTT set up explains the
+  keep-alive interval and the restore setting; both help texts were missing.
 
 ## [0.0.19] - 2026-12-23
 

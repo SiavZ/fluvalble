@@ -25,6 +25,7 @@ def create_entities(device: Device) -> list:
         FluvalIdentifyButton(device, "identify"),
         FluvalSyncClockButton(device, "sync_clock"),
         FluvalRestoreManualButton(device, "restore_last_manual"),
+        FluvalAppButton(device, "app"),
     ]
 
 
@@ -76,3 +77,12 @@ class FluvalRestoreManualButton(FluvalEntity, ButtonEntity):
     async def async_press(self) -> None:
         if not await self.device.async_restore_last_manual_settings():
             self._raise_command_error(self.device.restore_refusal_message)
+
+
+class FluvalAppButton(FluvalEntity, ButtonEntity):
+    """The device's entry to the dashboard card: the frontend opens the card when this is tapped."""
+
+    _attr_icon = "mdi:apps"
+
+    async def async_press(self) -> None:
+        """Send nothing: the card is opened in the browser, and the light has no part in it."""

@@ -8,6 +8,10 @@ There are no new integration runtime requirements or minimum-HA-version changes.
 
 ## Switching an existing fixture
 
+First set up Home Assistant's MQTT integration with your local broker. Without
+it, **Configure** shows only the Bluetooth options, and **Add integration** does
+not offer local Wi-Fi.
+
 For first-time setup, select Bluetooth control mode in FluvalConnect and close
 the app without deleting the light. Add the fixture to HA over Bluetooth if
 needed. Choose **Configure → Fixture connection → Set up Local Wi-Fi over
@@ -27,7 +31,7 @@ For a fixture already provisioned to the local broker:
 2. Explicitly provision the fixture to that broker (below). This can replace its
    vendor broker configuration and interrupt Fluval Connect Wi-Fi access.
 3. In the existing Fluval entry, choose **Configure → Fixture connection → Local
-   Wi-Fi**, then enter the fixture's **Wi-Fi MAC**, not its BLE address.
+   Wi-Fi (MQTT, experimental)**, then enter the fixture's **Wi-Fi MAC**, not its BLE address.
 4. The entry reloads using local MQTT. Its original Bluetooth address remains
    the stable entity/storage identity. No second device should be added.
 5. To use BLE again, choose **Bluetooth** in the same form. This changes only HA's
@@ -95,6 +99,11 @@ This is a community integration and is not affiliated with Fluval or Rolf C. Hag
 The fixture uses `0.pool.ntp.org`; reliable
 clock and schedule recovery after a power cut without Internet is unverified.
 Check the fixture clock before relying on schedules after an offline reboot.
+Home Assistant also sends its time, and its UTC offset if the light reports one,
+after the first state it reads on each MQTT connection, again when the light
+answers after a missed read, and after a summer/winter time change. It does not notice a light that restarts
+between two reads, which are 30 seconds apart; press **Sync clock** after a power
+cut.
 
 Prefer a dedicated IoT VLAN where practical. Permit the fixture to reach its
 broker and required network services. Do not port-forward the MQTT listener

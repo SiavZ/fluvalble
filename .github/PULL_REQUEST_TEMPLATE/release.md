@@ -1,9 +1,9 @@
-## Release: dev → master
+## Release
 
 **Version:** <!-- e.g. 0.0.4 -->
 
 ## Pre-merge checklist
-- [ ] All CI checks pass on `dev`
+- [ ] All CI checks pass on this pull request
 - [ ] `manifest.json` version matches the intended release version
 - [ ] `CHANGELOG.md` has an entry for this version with today's date
 - [ ] `docs/releases/vX.Y.Z.md` contains concise, user-facing release notes

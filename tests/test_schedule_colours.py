@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from contextlib import asynccontextmanager
+from pathlib import Path
 import asyncio
 import sys
 from types import SimpleNamespace
@@ -219,7 +220,9 @@ def test_editor_registers_static_asset_and_commands_once():
         asyncio.run(async_setup_editor(hass))
         asyncio.run(async_setup_editor(hass))
     hass.http.register_static_path.assert_called_once()
-    frontend.add_extra_js_url.assert_called_once()
+    # The page is given the file's time in the address, so an updated card is never read from a cache.
+    url, path = hass.http.register_static_path.call_args.args
+    frontend.add_extra_js_url.assert_called_once_with(hass, f"{url}?v={Path(path).stat().st_mtime_ns}")
     assert register.call_count == 4
 
 
