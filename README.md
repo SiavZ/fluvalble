@@ -123,7 +123,7 @@ When Home Assistant detects a Fluval light advertising over BLE, it will show a 
 2. Search for **Fluval Aquarium LED** (or **Fluval BLE**).
 3. **Select your light** from the dropdown. The list contains advertisements whose product ID is present in FluvalConnect's light catalogue. Ensure the light is **on** and in range before adding.
    - If your light appears: choose it and submit. The integration creates one device with a primary light entity, exact channel sliders, mode select, preset scenes, identify, clock-sync, restore and App buttons, connection status, and diagnostic sensors.
-   - If it's not in the list: choose **"My device isn't in the list — enter MAC address manually"**, then enter the MAC (e.g. `AA:BB:CC:DD:EE:FF`). You can find the MAC in your phone's Bluetooth settings or the Fluval app. Home Assistant accepts the address only after it has heard a recognized Fluval advertisement from it; a light it has never heard cannot be added this way.
+   - If it's not in the list: choose **"My device isn't in the list — enter MAC address manually"**, then enter the MAC (e.g. `AA:BB:CC:DD:EE:FF`). You can find the MAC in your phone's Bluetooth settings or the Fluval app. Home Assistant accepts the address only after it has heard a recognized Fluval advertisement from it; a light it has never heard cannot be added this way. When no new light is found and Home Assistant's MQTT integration is not set up, that form opens at once.
 4. After setup, the light and supporting entities appear when Home Assistant receives the fixture's next advertisement. If they do not, see [Troubleshooting](#troubleshooting) below.
 
 No cloud account or app login is needed; the integration talks directly to the light over BLE.
@@ -407,7 +407,7 @@ depends on the product family. The device's Number entities show the exact APK
 label and are the clearest way to make individual adjustments.
 
 The optional `transition` fades to the new levels over 0 to 86400 seconds
-(default 0), in steps `step_seconds` apart (1 to 3600, default 30). Each step is
+(default 0), in equal steps at most `step_seconds` apart (1 to 3600, default 30). Each step is
 sent at its end, so a `transition` no longer than `step_seconds` changes the
 light once, at the end; set a small `step_seconds` for a short fade. A newer
 command to the light stops the fade.
@@ -416,9 +416,10 @@ Lights expose four manual presets as **Manual preset P1** through **P4** scene
 entities. First-generation lights keep them in the lamp; newer lights keep them
 in Home Assistant, per light. Save one with the **Save manual preset** action
 while in Manual mode; activating the scene recalls it. A scene is unavailable
-while the light is off or its slot was never saved. On first-generation lights
-it is also unavailable after a restart of Home Assistant until the light has
-reported in Manual mode.
+while the light is off. On newer lights it is also unavailable until its slot
+has been saved. First-generation lights always report all four slots; there the
+scenes are unavailable after a restart of Home Assistant or a reload of the
+integration, until the light has reported in Manual mode.
 
 Supported fixtures also expose their onboard daylight-saving setting. See the
 [technical reference](docs/technical-reference.md) for controller limits,
@@ -444,14 +445,16 @@ After setup you'll see one device with entities like:
 | **Button** | Sync clock | Synchronizes the fixture's real-time clock with Home Assistant. The clock is also synced on each connection, and again on a live connection after a summer/winter time change. |
 | **Switch** | Daylight saving time | Onboard setting available on supported AquaSky 3.0 fixtures. |
 
-The channel sliders are the exact Manual levels the fixture reported and match
-FluvalConnect's manual controls. The standard light entity is a convenience layer: its colour
+The channel sliders show the Manual levels last set or reported and match
+FluvalConnect's manual controls. A first-generation light reports them only in
+Manual mode; after a restart of Home Assistant or a reload of the integration
+its sliders stay at 0 until it does. The standard light entity is a convenience layer: its colour
 picker converts RGB requests through the detected product's APK spectrum data,
 and its brightness control scales the current channel proportions. Moving a
 channel slider immediately updates the light entity's best-fit displayed colour
 and brightness, but that approximation is never written back to the fixture.
 
-Home Assistant makes the entity IDs from the name of the device, which starts as the light's Bluetooth name, and the name of the entity. Look them up in **Settings → Devices & services → Fluval Aquarium LED → entities**. The examples below use `light.my_tank_light` and `binary_sensor.my_tank_reachable`.
+Home Assistant makes the entity IDs from the name of the device and the name of the entity; newer versions can also put the area of the device in front. The device starts with the light's Bluetooth name, or with the name you enter when you add it through local Wi-Fi. Look them up in **Settings → Devices & services → Fluval Aquarium LED → entities**. The examples below use `light.my_tank_light` and `binary_sensor.my_tank_reachable`.
 If a light, mode, daylight-saving, Identify, or Sync clock command cannot reach
 the fixture, Home Assistant reports the BLE failure directly in the action UI
 and automation trace rather than showing an apparent success.
@@ -533,7 +536,7 @@ Replace `light.my_tank_light`, `binary_sensor.my_tank_reachable`, `person.you` a
 | **Lamp connected but doesn't respond to actions** | Try the Fluval app first to confirm the light works. If the app works but HA doesn't, open an issue with your model and HA logs. |
 | **ESPHome proxy is online but commands are unreliable** | Check Source for the adapter or proxy that owns the active connection, then check that proxy's Wi-Fi signal and scan settings. The integration asks HA for the best connectable route on reconnect; no adapter needs to be disabled manually. |
 | **Light entity doesn't turn the fixture on/off** | Confirm the detected model and Source, then reload the Fluval integration and retry. If the app currently owns the fixture's one Bluetooth connection, close the app and retry. |
-| **Entities show "unavailable"** | Over Bluetooth, Home Assistant has not heard the light since it started or since the integration was reloaded: check that the light is on and in range of an adapter or proxy. Once the light has been heard, its controls stay available when it goes away; **Reachable** turns off and a command fails with a message. A preset scene is also unavailable while the light is off or its slot is empty, and **Restore last Manual settings** until a bank has been saved. An idle GATT disconnect is expected when a finite active connection window is configured. |
+| **Entities show "unavailable"** | Over Bluetooth, Home Assistant has not heard the light since it started or since the integration was reloaded: check that the light is on and in range of an adapter or proxy. Once the light has been heard, its controls stay available when it goes away; **Reachable** turns off and a command fails with a message. A preset scene is also unavailable while the light is off, on newer lights until its slot has been saved, and on first-generation lights until the light has reported in Manual mode since the last restart or reload; **Restore last Manual settings** is unavailable until a bank has been saved. An idle GATT disconnect is expected when a finite active connection window is configured. |
 | **Every press takes several seconds** | The Bluetooth link to the light may be slow. This was seen for more than a minute with a local adapter; the reason is not known. Home Assistant in a container can ask a local adapter for a fast link only with the `NET_ADMIN` and `NET_RAW` capabilities; without them its log says "Missing required permissions for Bluetooth management" after a start. Links are often fast without them too, and adding them has not been tried with a Fluval light. They do not matter for an ESPHome proxy. |
 | **Colour or mode doesn't update** | Confirm that the detected model under **Configure** is correct, then retry in Manual mode. |
 | **Colour control doesn't change the light** | Confirm the fixture works in the Fluval app, select Manual mode, and retry. If it still fails, download diagnostics from the Fluval integration or device page and include the report with your model when opening an issue. |

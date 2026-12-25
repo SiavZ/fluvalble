@@ -34,9 +34,11 @@ older product table is not the active screen route. Neither exception is
 normalized from its display name.
 
 If an advertisement has no APK-known product ID, the integration uses a
-generic layout until a decoded controller response supplies the missing
-capability information. No setting selects a fixture profile; one saved by a
-version before 0.0.19 is still used.
+generic layout: brightness without colour, no effects, and channel sliders
+named Channel 1, Channel 2 and so on. The sliders appear when a decoded
+controller response has supplied the channel count, four or five; that response
+supplies nothing else of the layout. No setting selects a fixture profile; one
+saved by a version before 0.0.19 is still used.
 
 See [APK colour-control evidence](apk-colour-evidence.md) for colour conversion
 details.

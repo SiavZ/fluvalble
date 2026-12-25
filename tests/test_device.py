@@ -485,6 +485,19 @@ def test_activity_updates_last_seen_and_schedules_expiry(monkeypatch):
     assert device._reachability_unsub is cancel
 
 
+def test_device_record_cannot_overwrite_signal_while_connected():
+    device = _make_device()
+    record = SimpleNamespace(address=device.address, name="AquaSky", details={"props": {"RSSI": -88}})
+    device._update_from_ble_device(record)
+    assert device.conn_info["rssi"] == -88
+
+    device.connected = True
+    device.conn_info.update(rssi=-48, rssi_updated_at=None)
+    device._update_from_ble_device(record)
+    assert device.conn_info["rssi"] == -48
+    assert device.conn_info["rssi_updated_at"] is None
+
+
 def test_advertisement_route_cannot_overwrite_active_connection_route(monkeypatch):
     import custom_components.fluvalble.core.device as device_module
 

@@ -25,8 +25,9 @@ reported to the caller.
 
 The zeroed channels would leave the light dark at the next On, so Home Assistant
 keeps the mix from before the effect, also over a restart. After the next On
-(`6803`) it writes that mix with `6804`, if the light is then in Manual mode with
-no effect and all channels at zero.
+that Home Assistant sends (`6803`) it writes that mix with `6804`, if the light is
+then in Manual mode with no effect and all channels at zero. An On from the app
+does not bring the mix back.
 
 Tests cover delayed notifications across classic, FACEBD and SPP, unchanged
 positive channels while Off, the weather clear sequence and its failure path.

@@ -5,8 +5,12 @@ Until they are copied to `.github/workflows/` (see
 [Install note](#install-note-workflow-scope)), no PR is scanned by the malice gate
 and none merges itself.
 
-Once installed, mechanical PRs can squash-merge themselves when CI and the malice
-gate are green. This is intentionally narrow.
+Once installed, they are meant to let mechanical PRs squash-merge themselves when
+CI and the malice gate are green. This is intentionally narrow. As written,
+`auto-merge.yml` has gaps: on a pull request event the job counts its own running
+check as pending and skips; GitHub does not start a workflow for a check suite
+that GitHub Actions created; and `gh` reports a bot author as `app/<name>`, which
+the `ALLOW` regex does not match.
 
 ## Allowlist
 
@@ -26,7 +30,7 @@ External contributors never auto-merge.
 
 ## Malice gate (fail closed)
 
-Once installed, every PR runs:
+Once installed, every PR to `main`, `master` or `dev` runs:
 
 - **Secret scan** (Gitleaks)
 - **Bandit** on changed Python files

@@ -65,10 +65,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   instead of coming back at 100 % neutral. This also works when Home Assistant
   restarts in between, or when the effect was started from Automatic. An effect is
   not started while the light does not report that mix.
-- A report that a light began before a command and finished after it no longer puts
-  the older state back in Home Assistant. If the state cannot be read again after
-  that, a change of brightness or of some channels, or saving a preset, fails with
-  "Home Assistant lost track of the light before the command was sent. Try again".
+- On first-generation and FFF0/SPP lights, a report that began before a command and
+  finished after it no longer puts the older state back in Home Assistant. If the
+  state cannot be read again after that, a change of some channels or saving a
+  preset fails with "Home Assistant lost track of the light before the command was
+  sent. Try again".
+- While a light is connected, a command or read no longer replaces the signal
+  strength with the one in Home Assistant's record of the light, which can be old or
+  from another adapter. That record can carry a signal strength with a local
+  adapter read through BlueZ; the fault was found in a test run, not on a real setup.
 - The **Bluetooth options** form of an AquaSky 3.0 with MQTT set up explains the
   keep-alive interval and the restore setting; both help texts were missing.
 

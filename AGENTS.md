@@ -27,7 +27,7 @@ working in this repository. Read this before you start changing code.
 | BLE client (connection, read/write) | `custom_components/fluvalble/core/client.py` |
 | Device state machine | `custom_components/fluvalble/core/device.py` |
 | Fluval packet encryption | `custom_components/fluvalble/core/encryption.py` |
-| Command bytes, CBOR keys, packets and decoders | `custom_components/fluvalble/core/protocol.py`; schedule packets in `core/schedule_colours.py` |
+| Command bytes, CBOR keys, packets and decoders | `custom_components/fluvalble/core/protocol.py`; schedule packets in `core/schedule_colours.py`, preview packets in `core/device.py`, effect IDs in `core/effects.py` |
 | Product table | `custom_components/fluvalble/core/products.py` |
 | Local Wi-Fi (MQTT) for AquaSky 3.0 | `custom_components/fluvalble/wifi_setup.py`, `core/mqtt_*.py` |
 | HA config flow | `custom_components/fluvalble/config_flow.py` |
@@ -66,8 +66,9 @@ python scripts/check_schedule_card_browser.py
 - **Do not** push directly to `main`. All changes go through a feature branch
   in a fork and a PR to `main`.
 - **Do not** change the BLE protocol implementation
-  (`core/encryption.py`, `core/protocol.py`, the packets in
-  `core/schedule_colours.py`, the UUIDs in `core/client.py` and
+  (`core/encryption.py`, `core/protocol.py`, `core/effects.py`,
+  `core/mqtt_provisioning.py`, the packets in `core/schedule_colours.py`, the
+  preview packets in `core/device.py`, the UUIDs in `core/client.py` and
   `core/discovery.py`) without a protocol capture or hardware
   verification. See `docs/bug-triage.md` for resolved-issue evidence and
   the remaining hardware-validation boundaries.
