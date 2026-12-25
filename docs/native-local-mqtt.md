@@ -100,8 +100,8 @@ The fixture uses `0.pool.ntp.org`; reliable
 clock and schedule recovery after a power cut without Internet is unverified.
 Check the fixture clock before relying on schedules after an offline reboot.
 Home Assistant also sends its time, and its UTC offset if the light reports one,
-after the first state it reads, again when the light answers after a missed read,
-and after a summer/winter time change. It does not notice a light that restarts
+after the first state it reads on each MQTT connection, again when the light
+answers after a missed read, and after a summer/winter time change. It does not notice a light that restarts
 between two reads, which are 30 seconds apart; press **Sync clock** after a power
 cut.
 

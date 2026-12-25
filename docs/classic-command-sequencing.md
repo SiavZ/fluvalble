@@ -24,10 +24,11 @@ power path. Off is attempted even if clearing fails, and partial failure is
 reported to the caller.
 
 The zeroed channels would leave the light dark at the next On, so Home Assistant
-keeps the mix from before the effect, also over a restart. After the next On
-that Home Assistant sends (`6803`) it writes that mix with `6804`, if the light is
-then in Manual mode with no effect and all channels at zero. An On from the app
-does not bring the mix back.
+keeps the mix from before the effect, also over a restart. After the next plain
+On from Home Assistant (`6803`, without an effect, colour or brightness) it writes
+that mix with `6804`, if the light is then in Manual mode with no effect and all
+channels at zero. An On with a brightness writes the mix scaled to that
+brightness. An On from the app does not bring the mix back.
 
 Tests cover delayed notifications across classic, FACEBD and SPP, unchanged
 positive channels while Off, the weather clear sequence and its failure path.

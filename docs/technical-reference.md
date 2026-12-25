@@ -36,8 +36,10 @@ normalized from its display name.
 If an advertisement has no APK-known product ID, the integration uses a
 generic layout: brightness without colour, no effects, and channel sliders
 named Channel 1, Channel 2 and so on. The sliders appear when a decoded
-controller response has supplied the channel count, four or five; that response
-supplies nothing else of the layout. No setting selects a fixture profile; one
+controller response has supplied the channel count: four or five on FACEBD and
+FFF0/SPP lights. On a first-generation light only a five-channel report in Manual
+mode supplies it; a four-channel report is not read. That response supplies
+nothing else of the layout. No setting selects a fixture profile; one
 saved by a version before 0.0.19 is still used.
 
 See [APK colour-control evidence](apk-colour-evidence.md) for colour conversion

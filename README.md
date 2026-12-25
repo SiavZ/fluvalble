@@ -323,8 +323,8 @@ Adding or deleting time points, switching the night shutoff on or off, factory
 schedules and timed effects follow the app's code and have not been tried on a real
 light.
 
-The device's channel sliders represent its reported Manual channel values,
-not measured live output from an Auto/Pro programme. These remain separate
+The device's channel sliders represent the Manual channel values last set or
+reported, not measured live output from an Auto/Pro programme. These remain separate
 from the schedule's Day/Night levels and Professional points, as in the app.
 Editing a channel slider switches the fixture to Manual mode; simply viewing
 the card does not.
@@ -419,7 +419,12 @@ while in Manual mode; activating the scene recalls it. A scene is unavailable
 while the light is off. On newer lights it is also unavailable until its slot
 has been saved. First-generation lights always report all four slots; there the
 scenes are unavailable after a restart of Home Assistant or a reload of the
-integration, until the light has reported in Manual mode.
+integration, until the light has reported in Manual mode. These lights report
+their power only in Manual mode too: in Automatic or Professional mode a scene
+goes by the power last reported in Manual mode or last set from Home Assistant,
+not by the schedule. With **Disconnect after use**, Home Assistant does not
+connect at start, so the scenes of a newer light are unavailable too until Home
+Assistant first connects and the light reports that it is on.
 
 Supported fixtures also expose their onboard daylight-saving setting. See the
 [technical reference](docs/technical-reference.md) for controller limits,
@@ -448,7 +453,9 @@ After setup you'll see one device with entities like:
 The channel sliders show the Manual levels last set or reported and match
 FluvalConnect's manual controls. A first-generation light reports them only in
 Manual mode; after a restart of Home Assistant or a reload of the integration
-its sliders stay at 0 until it does. The standard light entity is a convenience layer: its colour
+its sliders stay at 0 until it does. With **Disconnect after use**, the sliders
+of a newer light stay at 0 too until Home Assistant first connects and the light
+reports them. The standard light entity is a convenience layer: its colour
 picker converts RGB requests through the detected product's APK spectrum data,
 and its brightness control scales the current channel proportions. Moving a
 channel slider immediately updates the light entity's best-fit displayed colour
@@ -536,7 +543,7 @@ Replace `light.my_tank_light`, `binary_sensor.my_tank_reachable`, `person.you` a
 | **Lamp connected but doesn't respond to actions** | Try the Fluval app first to confirm the light works. If the app works but HA doesn't, open an issue with your model and HA logs. |
 | **ESPHome proxy is online but commands are unreliable** | Check Source for the adapter or proxy that owns the active connection, then check that proxy's Wi-Fi signal and scan settings. The integration asks HA for the best connectable route on reconnect; no adapter needs to be disabled manually. |
 | **Light entity doesn't turn the fixture on/off** | Confirm the detected model and Source, then reload the Fluval integration and retry. If the app currently owns the fixture's one Bluetooth connection, close the app and retry. |
-| **Entities show "unavailable"** | Over Bluetooth, Home Assistant has not heard the light since it started or since the integration was reloaded: check that the light is on and in range of an adapter or proxy. Once the light has been heard, its controls stay available when it goes away; **Reachable** turns off and a command fails with a message. A preset scene is also unavailable while the light is off, on newer lights until its slot has been saved, and on first-generation lights until the light has reported in Manual mode since the last restart or reload; **Restore last Manual settings** is unavailable until a bank has been saved. An idle GATT disconnect is expected when a finite active connection window is configured. |
+| **Entities show "unavailable"** | Over Bluetooth, Home Assistant has not heard the light since it started or since the integration was reloaded: check that the light is on and in range of an adapter or proxy. Once the light has been heard, its controls stay available when it goes away; **Reachable** turns off and a command fails with a message. A preset scene is also unavailable while the light is off, on newer lights until its slot has been saved, and on first-generation lights until the light has reported in Manual mode since the last restart or reload, and with **Disconnect after use** on any light until the first connection after a restart or reload; **Restore last Manual settings** is unavailable until a bank has been saved. An idle GATT disconnect is expected when a finite active connection window is configured. |
 | **Every press takes several seconds** | The Bluetooth link to the light may be slow. This was seen for more than a minute with a local adapter; the reason is not known. Home Assistant in a container can ask a local adapter for a fast link only with the `NET_ADMIN` and `NET_RAW` capabilities; without them its log says "Missing required permissions for Bluetooth management" after a start. Links are often fast without them too, and adding them has not been tried with a Fluval light. They do not matter for an ESPHome proxy. |
 | **Colour or mode doesn't update** | Confirm that the detected model under **Configure** is correct, then retry in Manual mode. |
 | **Colour control doesn't change the light** | Confirm the fixture works in the Fluval app, select Manual mode, and retry. If it still fails, download diagnostics from the Fluval integration or device page and include the report with your model when opening an issue. |
