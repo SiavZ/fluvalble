@@ -23,6 +23,11 @@ transport. Ordinary static Off and other transports retain their existing
 power path. Off is attempted even if clearing fails, and partial failure is
 reported to the caller.
 
+The zeroed channels would leave the light dark at the next On, so Home Assistant
+keeps the mix from before the effect, also over a restart. After the next On
+(`6803`) it writes that mix with `6804`, if the light is then in Manual mode with
+no effect and all channels at zero.
+
 Tests cover delayed notifications across classic, FACEBD and SPP, unchanged
 positive channels while Off, the weather clear sequence and its failure path.
 The complete suite passed 1,145 tests before installation.
@@ -42,8 +47,8 @@ FACEBD, SPP, or classic scheduled Auto/Pro output.
 
 ## Relationship to scheduled-state reporting
 
-Include this command repair and hardware evidence alongside the pending
-scheduled-state change, while keeping their validation boundaries separate.
+Include this command repair and hardware evidence alongside the
+scheduled-state change (v0.0.15), while keeping their validation boundaries separate.
 Classic Manual reports power and channels; classic Auto/Pro responses instead
 provide schedule parameters. The schedule-derived display remains assumed
 output, not a newly discovered live power measurement. FACEBD and SPP retain

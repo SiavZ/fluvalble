@@ -34,8 +34,9 @@ older product table is not the active screen route. Neither exception is
 normalized from its display name.
 
 If an advertisement has no APK-known product ID, the integration uses a
-generic layout until an explicit fixture profile or decoded controller response
-supplies the missing capability information.
+generic layout until a decoded controller response supplies the missing
+capability information. No setting selects a fixture profile; one saved by a
+version before 0.0.19 is still used.
 
 See [APK colour-control evidence](apk-colour-evidence.md) for colour conversion
 details.
@@ -71,7 +72,7 @@ when its packet shape, channel width, point limits, times, ramps, and levels
 fit the corresponding APK controller format.
 
 FACEBD firmware 7 and later stores seven timed-effect windows; other lights
-store one. A weekday is assigned to no more than one window. The product ID selects either the 11-effect catalogue
+with weather effects store one, and lights without effects none. A weekday is assigned to no more than one window. The product ID selects either the 11-effect catalogue
 or the four-effect subset. A classic Auto or Professional report carries one
 effect slot; as in the app, a report without it means no timed effect is stored.
 
@@ -91,14 +92,16 @@ only the keys whose value changes. A light that does not report its mode is not 
 Timed effects are also not written on a FACEBD light that does not report its
 firmware, or that holds more windows than its reported firmware stores.
 
-The card's presets are the app's factory schedules for the light's spectrum
-profile. Schedules kept with **Save as** are in Home Assistant's storage file
+The built-in schedules under **Export** are the app's factory schedules for the
+light's spectrum profile. Schedules kept with **Save as** are in Home Assistant's storage file
 `fluvalble.schedules`, per product ID and channel count.
 
 Preview is experimental and comes from the app's code only. FACEBD gets CBOR
 `{119: 0}` and FFF0/SPP `{51: 0}` once, then `1439` to stop or `1440` at the
 natural end. Classic controllers get `68 0B` with 16-bit levels in tenths of a
-percent about every 100 ms, then `68 0C`. A lost connection does not end a preview.
+percent about every 100 ms, then `68 0C`. On such a first-generation light a lost
+connection ends the preview. A current light plays the day by itself, so there a
+lost connection does not end it.
 A stop that did not reach the light is sent again with the next command. **Stop
 preview** and the schedule actions report it; other commands only log it, so a
 light can always be switched off. Over local MQTT a light does not confirm the
@@ -106,8 +109,8 @@ stop, so the action sends it every time: use **Stop preview** again if the light
 plays on.
 
 FACEBD daylight-saving state is reported through CBOR key `99`. Clock
-synchronization sends the Home Assistant host's UTC offset and Unix time using
-keys `101` and `102`; it does not alter the fixture's daylight-saving flag or
+synchronization sends the UTC offset of the time zone configured in Home
+Assistant and the Unix time using keys `101` and `102`; it does not alter the fixture's daylight-saving flag or
 apply another one-hour offset.
 
 The sync runs on each new connection (over local MQTT, after the first state
@@ -268,16 +271,28 @@ a fresh BLE client for each reconnect. The keep-alive interval is configurable
 from 5 to 60 seconds (default 10) while connected; it is separate from the idle
 connection window.
 
-The active connection window is configurable from 30 to 600 seconds, with a
-two-minute default. An idle session closes after this window. FFF0/SPP fixtures
-permit one BLE central
-at a time, so allow the idle window to expire before using Fluval Connect.
+The connection mode decides when the link closes. **Disconnect when idle**
+(default) closes it after an idle window of 30 to 600 seconds, 120 by default.
+**Disconnect after use** closes it when the last queued operation has finished;
+a running preview keeps it open. **Keep connected** never closes it and
+reconnects when it drops. FFF0/SPP fixtures permit one BLE central at a time:
+before using Fluval Connect let the link close, and in **Keep connected** choose
+another mode first.
 
-Reachability remains true for five minutes after an advertisement, successful
-connection, or successful command. While connected, signal strength represents
-the latest advertisement from the scanner selected for GATT. Its timestamp is
-preserved because Fluval controllers normally stop advertising during an
-active session, and advertisements from other scanners do not replace it.
+A read waits up to 2 s for the light's answer. The first read of a new connection
+waits up to 5 s and is tried at most twice. On first-generation lights Home Assistant
+waits 1.5 s after each schedule packet.
+
+Reachable is on while a GATT session is open. Otherwise it follows Home
+Assistant's Bluetooth presence tracking for connectable routes. Only where Home
+Assistant does not offer that does it stay on for five minutes after an
+advertisement, successful connection, or successful command. While connected,
+signal strength represents the latest advertisement from the scanner selected
+for GATT. On connecting, its time (attribute `last_updated`) becomes unknown,
+because Home Assistant supplies no receive time with that cached reading; when
+that scanner has no reading, the value is removed too. A new advertisement heard
+by that scanner sets the time again, and Fluval controllers normally stop advertising during an
+active session. Advertisements from other scanners do not replace the value.
 
 Source exposes only the friendly name of the adapter or proxy confirmed by
 Home Assistant's connected GATT client. Product profile, connection and command
@@ -293,8 +308,11 @@ without interleaving packet sequences.
 An accepted GATT write is not reported as fixture-confirmed state. FACEBD and
 FFF0/SPP commands whose written keys are observable use exact typed state
 readback; commands without an observable state key remain explicitly
-unverified. A successful GATT write is sent once, while only an actual write
-exception enters the bounded retry path.
+unverified. A write that raises an error is tried once more after 0.3 s. On
+first-generation lights two writes are also repeated after they went out without
+an error: a schedule, up to five sends in all, while the light still reports
+exactly the schedule it had before; and a mode selection, once, when the light
+then reports another mode.
 
 ### Link speed
 

@@ -15,5 +15,6 @@ For every release:
    packet identifiers and implementation history into the release body.
 5. Review the file rendered on GitHub before pushing the release tag.
 
-The promotion and release workflows reject a version whose curated notes file
-is missing or has the wrong heading.
+The release workflow rejects a version whose notes file is missing. The test
+suite also checks the heading, and so does the promotion workflow for a pull
+request from `dev`.

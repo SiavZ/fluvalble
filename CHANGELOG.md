@@ -29,7 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The dashboard card, now called **Fluval light**, looks like the light screen of the
   FluvalConnect app and also has manual control: a dial for the whole mix or one channel,
   on/off, presets P1-P4 and weather effects. Its tabs Man, Auto and Pro are the light's modes,
-  so pressing one changes the mode. Every change is saved from its own dialog instead
+  so pressing one changes the mode. Every schedule change is saved from its own dialog instead
   of with **Save changes**. Cards already on a dashboard keep working.
 - Tapping a Fluval light entity opens that same screen instead of the standard light
   popup; **Standard view** in it opens the standard popup.
@@ -65,6 +65,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   instead of coming back at 100 % neutral. This also works when Home Assistant
   restarts in between, or when the effect was started from Automatic. An effect is
   not started while the light does not report that mix.
+- A report that a light began before a command and finished after it no longer puts
+  the older state back in Home Assistant. If the state cannot be read again after
+  that, a change of brightness or of some channels, or saving a preset, fails with
+  "Home Assistant lost track of the light before the command was sent. Try again".
+- The **Bluetooth options** form of an AquaSky 3.0 with MQTT set up explains the
+  keep-alive interval and the restore setting; both help texts were missing.
 
 ## [0.0.19] - 2026-12-23
 

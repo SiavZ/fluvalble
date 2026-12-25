@@ -7,9 +7,11 @@ experimental [Home Assistant actions](../README.md#write-whole-schedules-experim
 
 ## Program a schedule with Fluval Connect
 
-1. Allow Home Assistant's idle Bluetooth connection to expire without sending
-   further commands. The active connection window is configurable from 30 to
-   600 seconds, with a default of 120 seconds.
+1. Let Home Assistant release its Bluetooth connection. With **Disconnect when
+   idle**, send no commands for the set time (30 to 600 seconds, default 120).
+   With **Disconnect after use** it is released after each operation. With
+   **Keep connected**, first choose another **Bluetooth connection mode** under
+   **Configure**.
 2. Open Fluval Connect, select the fixture, and edit and save its schedule.
 3. Disconnect Fluval Connect when finished so Home Assistant can reconnect.
 4. Select Automatic or Professional in Home Assistant to use the corresponding
